@@ -123,6 +123,16 @@ CISCOESA_ADD_DICTIONARY_ERROR_MESSAGE = 'Error occurred while attempting to add 
 CISCOESA_REMOVE_DICTIONARY_SUCCESS_MESSAGE = "Successfully removed entry from dictionary"
 CISCOESA_REMOVE_DICTIONARY_ERROR_MESSAGE = 'Error occurred while attempting to remove dictionary entry from "{dictionary_name}": {error}'
 CISCOESA_MODIFY_DICTIONARY_INVALID_ESCAPE_CHAR = "Command contained invalid escape character:"
+CISCOESA_DICTIONARY_WORDS_ENDPOINT = "/esa/api/v2.0/config/dictionaries/{dictionary_name}/words"
+CISCOESA_DICTIONARY_NAME_ERROR = "Dictionary names may contain only letters, numbers, dash, dot, and underscore (maximum 128 characters)"
+CISCOESA_DICTIONARY_REST_NOT_FOUND_MESSAGE = "Not Found."
+CISCOESA_DICTIONARY_SSH_NOT_CONFIGURED_MESSAGE = "SSH is not configured, using the AsyncOS REST API for the dictionary action"
+CISCOESA_DICTIONARY_SSH_UNREACHABLE_MESSAGE = "SSH is not reachable on the ESA, falling back to the AsyncOS REST API for the dictionary action"
+CISCOESA_DICTIONARY_REST_UNSUPPORTED_MESSAGE = (
+    "The dictionary REST API is not available on this ESA (verified on AsyncOS 15.5.1 and later). "
+    "Configure the SSH username, SSH password and SSH host public key to use SSH for dictionary actions"
+)
+CISCOESA_DICTIONARY_REST_COMMIT_MESSAGE = "Using the AsyncOS REST API, changes are applied immediately and the commit message is not used"
 CISCOESA_VALIDATE_INTEGER_MESSAGE = "Please provide a valid integer value in the {key} parameter"
 CISCOESA_ERROR_MESSAGE = "Unknown error occurred. Please check the asset configuration and|or action parameters"
 CISCOESA_ERROR_CODE_MESSAGE = "Error code unavailable"

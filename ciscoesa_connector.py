@@ -212,7 +212,7 @@ class CiscoesaConnector(BaseConnector):
 
         return phantom.APP_SUCCESS, parsed_date_time
 
-    def _make_rest_call(self, endpoint, action_result, params=None, method="get", timeout=None):
+    def _make_rest_call(self, endpoint, action_result, params=None, method="get", timeout=None, json_body=None):
         """Function that makes the REST call to the device. It is a generic function that can be called from various
         action handlers.
 
@@ -221,6 +221,7 @@ class CiscoesaConnector(BaseConnector):
         :param params: request parameters if method is get
         :param method: get/post/put/delete ( Default method will be "get" )
         :param timeout: request timeout in seconds
+        :param json_body: optional JSON request body
         :return: status success/failure(along with appropriate message), response obtained by making an API call
         """
 
@@ -247,6 +248,7 @@ class CiscoesaConnector(BaseConnector):
                 f"{self._url}{endpoint}",
                 params=params,
                 headers=headers,
+                json=json_body,
                 timeout=consts.CISCOESA_REQUEST_TIMEOUT,
                 verify=self._verify_server_cert,
             )
@@ -280,8 +282,12 @@ class CiscoesaConnector(BaseConnector):
                 phantom.APP_ERROR, consts.CISCOESA_ERROR_FROM_SERVER, status=response.status_code, detail=message
             ), response_data
 
-        # In case of success scenario
-        if response.status_code == consts.CISCOESA_REST_RESP_SUCCESS:
+        # In case of success scenario. Report APIs return 200 OK, configuration APIs (for example adding dictionary
+        # words) can return 201 Created or an empty 204 No Content.
+        if 200 <= response.status_code < 300:
+            if response.status_code != consts.CISCOESA_REST_RESP_SUCCESS and not response_data:
+                response_data = {}
+
             # If response obtained is not in object format
             if not isinstance(response_data, dict):
                 self.error_print(consts.CISCOESA_UNEXPECTED_RESPONSE.format(report_name=response_data))
@@ -517,6 +523,102 @@ class CiscoesaConnector(BaseConnector):
 
         return action_result.get_status()
 
+    def _dictionary_rest_call(self, dictionary_name, cluster_mode, method="get", json_body=None):
+        """Call the AsyncOS dictionary words REST API (/esa/api/v2.0/config/dictionaries/{name}/words).
+
+        :param dictionary_name: name of the dictionary
+        :param cluster_mode: query the cluster level configuration
+        :param method: get/post/delete
+        :param json_body: optional JSON request body
+        :return: (success, response data on success or error message on failure, REST API not supported on this ESA)
+        """
+        endpoint = consts.CISCOESA_DICTIONARY_WORDS_ENDPOINT.format(dictionary_name=urllib.parse.quote(dictionary_name, safe=""))
+        params = {"device_type": "esa"}
+        if cluster_mode:
+            params["mode"] = "cluster"
+
+        rest_action_result = ActionResult()
+        ret_val, response = self._make_rest_call(endpoint, rest_action_result, params=params, method=method, json_body=json_body)
+        if phantom.is_success(ret_val):
+            return True, response, False
+
+        error = response.get("error") if isinstance(response, dict) else None
+        if isinstance(error, dict) and error.get("message"):
+            message = error["message"]
+            # A missing dictionary returns 404 "Dictionary does not exist.", while an AsyncOS version without the
+            # dictionary API returns 404 "Not Found."
+            unsupported = str(error.get("code")) == str(consts.CISCOESA_REST_RESP_NOT_FOUND) and (
+                message == consts.CISCOESA_DICTIONARY_REST_NOT_FOUND_MESSAGE
+            )
+            return False, message, unsupported
+
+        return False, rest_action_result.get_message(), False
+
+    def _run_dictionary_operation(self, ssh_operation, rest_operation):
+        """Run a dictionary operation over SSH (default) and fall back to the AsyncOS REST API.
+
+        The REST API is used when SSH is not configured, or when SSH is configured but the ESA cannot be reached on the
+        SSH port (for example a Cisco-hosted Secure Email Cloud Gateway). SSH authentication and host key errors are
+        returned as they are, without falling back.
+
+        :param ssh_operation: callable returning (success, output, exit_status) from the SSH helper
+        :param rest_operation: callable returning (success, data or error message, unsupported) from the REST API
+        :return: (transport, success, output) where transport is "ssh" or "rest"
+        """
+        ssh_error = None
+        if self._esa_helper.is_ssh_configured():
+            self._esa_helper.ssh_unreachable = False
+            success, output, _ = ssh_operation()
+            if success or not self._esa_helper.ssh_unreachable:
+                return "ssh", success, output
+            ssh_error = output
+            self.save_progress(consts.CISCOESA_DICTIONARY_SSH_UNREACHABLE_MESSAGE)
+        else:
+            self.save_progress(consts.CISCOESA_DICTIONARY_SSH_NOT_CONFIGURED_MESSAGE)
+
+        success, output, unsupported = rest_operation()
+        if not success:
+            if unsupported:
+                output = consts.CISCOESA_DICTIONARY_REST_UNSUPPORTED_MESSAGE
+            if ssh_error:
+                output = f"{ssh_error}. AsyncOS REST API fallback also failed: {output}"
+
+        return "rest", success, output
+
+    @staticmethod
+    def _parse_ssh_dictionary_items(output):
+        """Parse the 'dictionaryconfig print' CLI output into a list of {"value", "weight"} items."""
+        items = []
+        for item in output.splitlines():
+            if len(item.strip()):
+                details = item.split(",")
+                # expecting at least two values in each item
+                if len(details) < 2:
+                    continue
+                details_dict = {"value": ",".join(str(val) for val in details[:-1])}
+                if len(details) > 1:
+                    details_dict["weight"] = details[-1].strip()
+                items.append(details_dict)
+        return items
+
+    @staticmethod
+    def _parse_rest_dictionary_items(response):
+        """Parse the REST API words response ({"data": {"words": [[term, weight], ...]}}) into the same item format as SSH."""
+        data = response.get("data") if isinstance(response, dict) else None
+        words = data.get("words") if isinstance(data, dict) else None
+        items = []
+        for word in words or []:
+            if isinstance(word, (list, tuple)) and word:
+                details_dict = {"value": str(word[0])}
+                if len(word) > 1:
+                    details_dict["weight"] = str(word[1])
+            elif isinstance(word, str):
+                details_dict = {"value": word}
+            else:
+                continue
+            items.append(details_dict)
+        return items
+
     def _handle_list_dictionary_items(self, param):
         """Function to list all entries of an ESA dictionary.
         :param param: dictionary of input parameters
@@ -526,29 +628,33 @@ class CiscoesaConnector(BaseConnector):
         dictionary_name = param[consts.CISCOESA_JSON_NAME]
         cluster_mode = param.get(consts.CISCOESA_JSON_CLUSTER_MODE, False)
 
-        self.save_progress(f"Using ESA Helper to list dictionary entries for: {dictionary_name}")
-        # use helper to execute commands on ESA
-        success, output, exit_status = self._esa_helper.list_dictionary_items(dictionary_name, cluster_mode)
+        if not ciscoesa_helper.DICTIONARY_NAME_PATTERN.fullmatch(dictionary_name):
+            return action_result.set_status(
+                phantom.APP_ERROR,
+                consts.CISCOESA_LIST_DICTIONARY_ERROR_MESSAGE.format(
+                    dictionary_name=dictionary_name, error=consts.CISCOESA_DICTIONARY_NAME_ERROR
+                ),
+            )
+
+        self.save_progress(f"Listing dictionary entries for: {dictionary_name}")
+        transport, success, output = self._run_dictionary_operation(
+            lambda: self._esa_helper.list_dictionary_items(dictionary_name, cluster_mode),
+            lambda: self._dictionary_rest_call(dictionary_name, cluster_mode),
+        )
         if not success:
             return action_result.set_status(
                 phantom.APP_ERROR, consts.CISCOESA_LIST_DICTIONARY_ERROR_MESSAGE.format(dictionary_name=dictionary_name, error=output)
             )
         self.save_progress(f"Fetched dictionary entries for: {dictionary_name}")
-        dictionary_items = output.splitlines()
-        item_count = 0
-        for item in dictionary_items:
-            if len(item.strip()):
-                details = item.split(",")
-                # expecting at least two values in each item
-                if len(details) < 2:
-                    continue
-                details_dict = {"value": ",".join(str(val) for val in details[:-1])}
-                if len(details) > 1:
-                    details_dict["weight"] = details[-1].strip()
 
-                action_result.add_data(details_dict)
-                item_count = item_count + 1
-        summary = {"total_items": item_count}
+        if transport == "rest":
+            dictionary_items = self._parse_rest_dictionary_items(output)
+        else:
+            dictionary_items = self._parse_ssh_dictionary_items(output)
+
+        for item in dictionary_items:
+            action_result.add_data(item)
+        summary = {"total_items": len(dictionary_items)}
         action_result.set_summary(summary)
         return action_result.set_status(phantom.APP_SUCCESS)
 
@@ -563,9 +669,29 @@ class CiscoesaConnector(BaseConnector):
         commit_message = param[consts.CISCOESA_JSON_COMMIT_MESSAGE]
         cluster_mode = param.get(consts.CISCOESA_JSON_CLUSTER_MODE, False)
 
-        self.save_progress(f"Using ESA Helper to add dictionary entries for: {dictionary_name}")
-        # use helper to execute commands on ESA
-        success, output, exit_status = self._esa_helper.add_dictionary_item(dictionary_name, entry_value, commit_message, cluster_mode)
+        if not ciscoesa_helper.DICTIONARY_NAME_PATTERN.fullmatch(dictionary_name):
+            return action_result.set_status(
+                phantom.APP_ERROR,
+                consts.CISCOESA_ADD_DICTIONARY_ERROR_MESSAGE.format(
+                    dictionary_name=dictionary_name, error=consts.CISCOESA_DICTIONARY_NAME_ERROR
+                ),
+            )
+
+        self.save_progress(f"Adding dictionary entry for: {dictionary_name}")
+        transport, success, output = self._run_dictionary_operation(
+            lambda: self._esa_helper.add_dictionary_item(dictionary_name, entry_value, commit_message, cluster_mode),
+            lambda: self._dictionary_rest_call(dictionary_name, cluster_mode, method="post", json_body={"data": {"words": [[entry_value]]}}),
+        )
+
+        if transport == "rest":
+            if not success:
+                return action_result.set_status(
+                    phantom.APP_ERROR, consts.CISCOESA_ADD_DICTIONARY_ERROR_MESSAGE.format(dictionary_name=dictionary_name, error=output)
+                )
+            self.save_progress(consts.CISCOESA_DICTIONARY_REST_COMMIT_MESSAGE)
+            self.save_progress(f"Added entry to dictionary: {dictionary_name}")
+            return action_result.set_status(phantom.APP_SUCCESS, consts.CISCOESA_ADD_DICTIONARY_SUCCESS_MESSAGE)
+
         if not success or (output and consts.CISCOESA_MODIFY_DICTIONARY_INVALID_ESCAPE_CHAR in output):
             return action_result.set_status(
                 phantom.APP_ERROR, consts.CISCOESA_ADD_DICTIONARY_ERROR_MESSAGE.format(dictionary_name=dictionary_name, error=output)
@@ -588,9 +714,29 @@ class CiscoesaConnector(BaseConnector):
         commit_message = param[consts.CISCOESA_JSON_COMMIT_MESSAGE]
         cluster_mode = param.get(consts.CISCOESA_JSON_CLUSTER_MODE, False)
 
-        self.save_progress(f"Using ESA Helper to remove dictionary entries for: {dictionary_name}")
-        # use helper to execute commands on ESA
-        success, output, exit_status = self._esa_helper.remove_dictionary_item(dictionary_name, entry_value, commit_message, cluster_mode)
+        if not ciscoesa_helper.DICTIONARY_NAME_PATTERN.fullmatch(dictionary_name):
+            return action_result.set_status(
+                phantom.APP_ERROR,
+                consts.CISCOESA_REMOVE_DICTIONARY_ERROR_MESSAGE.format(
+                    dictionary_name=dictionary_name, error=consts.CISCOESA_DICTIONARY_NAME_ERROR
+                ),
+            )
+
+        self.save_progress(f"Removing dictionary entry for: {dictionary_name}")
+        transport, success, output = self._run_dictionary_operation(
+            lambda: self._esa_helper.remove_dictionary_item(dictionary_name, entry_value, commit_message, cluster_mode),
+            lambda: self._dictionary_rest_call(dictionary_name, cluster_mode, method="delete", json_body={"data": {"words": [entry_value]}}),
+        )
+
+        if transport == "rest":
+            if not success:
+                return action_result.set_status(
+                    phantom.APP_ERROR, consts.CISCOESA_REMOVE_DICTIONARY_ERROR_MESSAGE.format(dictionary_name=dictionary_name, error=output)
+                )
+            self.save_progress(consts.CISCOESA_DICTIONARY_REST_COMMIT_MESSAGE)
+            self.save_progress(f"Removed entry from dictionary: {dictionary_name}")
+            return action_result.set_status(phantom.APP_SUCCESS, consts.CISCOESA_REMOVE_DICTIONARY_SUCCESS_MESSAGE)
+
         if not success or (output and consts.CISCOESA_MODIFY_DICTIONARY_INVALID_ESCAPE_CHAR in output):
             return action_result.set_status(
                 phantom.APP_ERROR, consts.CISCOESA_REMOVE_DICTIONARY_ERROR_MESSAGE.format(dictionary_name=dictionary_name, error=output)

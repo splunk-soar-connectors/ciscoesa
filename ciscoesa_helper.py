@@ -55,6 +55,13 @@ class CiscoEsaHelper:
         self._password = password
         self._host_key = host_key
         self._endpoint = urlparse(endpoint).hostname
+        # True when the last SSH attempt failed because the ESA could not be reached on the SSH port
+        # (timeout, connection refused, no route). Auth or host key failures leave this False.
+        self.ssh_unreachable = False
+
+    def is_ssh_configured(self):
+        """Return True when the SSH username, password and host public key are all configured."""
+        return bool(self._username and self._password and self._host_key and self._host_key.strip())
 
     def _start_connection(self, server):
         user = self._username
@@ -74,9 +81,13 @@ class CiscoEsaHelper:
         except Exception as e:
             return False, f"Invalid SSH host public key: {e!s}", e
 
+        self.ssh_unreachable = False
         try:
             self._ssh_client.connect(hostname=server, username=user, password=password, allow_agent=False, look_for_keys=True, timeout=30)
         except Exception as e:
+            # Socket level errors (TimeoutError, ConnectionRefusedError, NoValidConnectionsError, ...) are OSError
+            # subclasses. paramiko auth and host key errors are SSHException and are not treated as unreachable.
+            self.ssh_unreachable = isinstance(e, OSError)
             return False, "SSH connection failed. Verify the SSH credentials and configured host public key", e
 
         return True, "SSH connection successful", None

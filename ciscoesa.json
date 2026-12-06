@@ -46,7 +46,7 @@
             "order": 3
         },
         "ssh_username": {
-            "description": "SSH Username (Used for dictionary related actions)",
+            "description": "SSH Username (Used for dictionary related actions. Leave the SSH fields blank to use the AsyncOS REST API, e.g. for Cisco-hosted ESA)",
             "data_type": "string",
             "order": 4
         },
@@ -56,7 +56,7 @@
             "order": 5
         },
         "ssh_host_key": {
-            "description": "SSH host public key in OpenSSH format (required for dictionary related actions, for example: ssh-ed25519 AAAA...)",
+            "description": "SSH host public key in OpenSSH format (required for SSH dictionary related actions, for example: ssh-ed25519 AAAA...)",
             "data_type": "string",
             "order": 6
         }
