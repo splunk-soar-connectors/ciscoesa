@@ -37,7 +37,6 @@ ADD_DICTIONARY_ENTRY_COMMAND_STR = 'dictionaryconfig edit {dictionary_name} new 
 REMOVE_DICTIONARY_ENTRY_COMMAND_STR = 'dictionaryconfig edit {dictionary_name} delete "{entry_value}";'
 MODIFY_DICTIONARY_COMMIT_COMMAND_STR = 'commit "{commit_message}";'
 DICTIONARY_NAME_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
-SSH_FIELD_NAMES = ("SSH username", "SSH password", "SSH host public key")
 
 
 def _escape_commit_message(commit_message):
@@ -56,18 +55,6 @@ class CiscoEsaHelper:
         self._password = password
         self._host_key = host_key
         self._endpoint = urlparse(endpoint).hostname
-        # True when the last SSH attempt failed because the ESA could not be reached on the SSH port
-        # (timeout, connection refused, no route). Auth or host key failures leave this False.
-        self.ssh_unreachable = False
-
-    def missing_ssh_fields(self):
-        """Return the names of the SSH asset fields that are not configured (empty when SSH is fully configured)."""
-        values = (self._username, self._password, self._host_key.strip() if self._host_key else None)
-        return [name for name, value in zip(SSH_FIELD_NAMES, values) if not value]
-
-    def is_ssh_configured(self):
-        """Return True when the SSH username, password and host public key are all configured."""
-        return not self.missing_ssh_fields()
 
     def _start_connection(self, server):
         user = self._username
@@ -87,32 +74,12 @@ class CiscoEsaHelper:
         except Exception as e:
             return False, f"Invalid SSH host public key: {e!s}", e
 
-        self.ssh_unreachable = False
         try:
             self._ssh_client.connect(hostname=server, username=user, password=password, allow_agent=False, look_for_keys=True, timeout=30)
         except Exception as e:
-            self.ssh_unreachable = self._is_ssh_unreachable(e)
             return False, "SSH connection failed. Verify the SSH credentials and configured host public key", e
 
         return True, "SSH connection successful", None
-
-    def _is_ssh_unreachable(self, error):
-        """Return True when an SSH connect error means no SSH service could be reached on the ESA.
-
-        Socket level errors (TimeoutError, ConnectionRefusedError, NoValidConnectionsError, ...) are OSError
-        subclasses. When the TCP connection opens but no SSH server answers (for example a firewall or proxy
-        that accepts the port and never sends an SSH banner), paramiko raises SSHException or EOFError before the
-        server's SSH version string is received. Authentication and host key errors mean an SSH server was
-        reached, so they are never treated as unreachable.
-        """
-        if isinstance(error, (paramiko.AuthenticationException, paramiko.BadHostKeyException)):
-            return False
-        if isinstance(error, (OSError, EOFError)):
-            return True
-        if isinstance(error, paramiko.SSHException):
-            transport = self._ssh_client.get_transport() if self._ssh_client else None
-            return not getattr(transport, "remote_version", "")
-        return False
 
     def _get_output(self, timeout):
         """

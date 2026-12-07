@@ -45,20 +45,30 @@
             "data_type": "password",
             "order": 3
         },
-        "ssh_username": {
-            "description": "SSH Username (Used for dictionary related actions. Leave the SSH fields blank to use the AsyncOS REST API, e.g. for Cisco-hosted ESA)",
+        "dictionary_transport": {
+            "description": "Transport for the dictionary actions. SSH uses the SSH fields below. REST API uses the AsyncOS REST API with the username and password above (AsyncOS 15.5.1 or later, for example Cisco-hosted ESA)",
             "data_type": "string",
+            "value_list": [
+                "SSH",
+                "REST API"
+            ],
+            "default": "SSH",
             "order": 4
         },
-        "ssh_password": {
-            "description": "SSH Password (Used for dictionary related actions)",
-            "data_type": "password",
+        "ssh_username": {
+            "description": "SSH Username (Used for dictionary related actions when the dictionary transport is SSH)",
+            "data_type": "string",
             "order": 5
         },
-        "ssh_host_key": {
-            "description": "SSH host public key in OpenSSH format (required for SSH dictionary related actions, for example: ssh-ed25519 AAAA...)",
-            "data_type": "string",
+        "ssh_password": {
+            "description": "SSH Password (Used for dictionary related actions when the dictionary transport is SSH)",
+            "data_type": "password",
             "order": 6
+        },
+        "ssh_host_key": {
+            "description": "SSH host public key in OpenSSH format (required when the dictionary transport is SSH, for example: ssh-ed25519 AAAA...)",
+            "data_type": "string",
+            "order": 7
         }
     },
     "actions": [

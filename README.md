@@ -8,15 +8,20 @@ Minimum Product Version: 5.4.0
 
 This app supports investigation on the Cisco Email Security Appliance (ESA) device
 
-### Dictionary actions: SSH and AsyncOS REST API
+### Dictionary actions: SSH or AsyncOS REST API
 
-The **list dictionary items**, **add dictionary item** and **remove dictionary item** actions use SSH (port 22) by default and fall back to the AsyncOS REST API (the same API used by **test connectivity**):
+The **list dictionary items**, **add dictionary item** and **remove dictionary item** actions use the transport selected in the **dictionary_transport** asset setting:
 
-- If the SSH username, SSH password and SSH host public key are configured, the action uses SSH, as in earlier versions. If the ESA cannot be reached on the SSH port (connection timeout or refused, or no SSH service answering on the port), the action falls back to the REST API. SSH authentication and host key errors are reported without falling back.
-- If the SSH fields are not configured, the action uses the REST API directly. Use this for ESAs that do not allow direct SSH access, such as Cisco-hosted Secure Email Cloud Gateway (CES). Leaving the SSH fields blank avoids waiting for the SSH connection timeout.
-- If only some of the SSH fields are configured, the action uses the REST API and the action log names the missing SSH fields.
-- The dictionary REST API is available on newer AsyncOS versions (verified on 15.5.1 and 16.0.1; not available on 14.2). On older versions, configure SSH.
-- With the REST API, changes are applied immediately, so the **commit_message** parameter is not used.
+- **SSH** (default): the actions use SSH (port 22) with the SSH username, SSH password and SSH host public key, as in earlier versions. Existing assets without this setting keep using SSH.
+- **REST API**: the actions use the AsyncOS REST API (the same API and credentials used by **test connectivity**). Use this for ESAs that do not allow direct SSH access, such as Cisco-hosted Secure Email Cloud Gateway (CES). The SSH fields are not used.
+
+There is no automatic fallback between the two: errors from the selected transport are reported as they are.
+
+When using the REST API:
+
+- The dictionary REST API is available on newer AsyncOS versions (verified on 15.5.1 and 16.0.1; not available on 14.2). On older versions, use SSH.
+- The asset user needs a role that can change the ESA configuration to add or remove dictionary items, for example Administrator (or Cloud Administrator on Cisco-hosted ESA).
+- Changes are applied immediately, so the value of the **commit_message** parameter is not used (it is still required by **add dictionary item** and **remove dictionary item**).
 
 ### Configuration variables
 
@@ -28,9 +33,10 @@ VARIABLE | REQUIRED | TYPE | DESCRIPTION
 **verify_server_cert** | optional | boolean | Verify server certificate |
 **username** | required | string | Username |
 **password** | required | password | Password |
-**ssh_username** | optional | string | SSH Username (Used for dictionary related actions. Leave the SSH fields blank to use the AsyncOS REST API, e.g. for Cisco-hosted ESA) |
-**ssh_password** | optional | password | SSH Password (Used for dictionary related actions) |
-**ssh_host_key** | optional | string | SSH host public key in OpenSSH format (required for SSH dictionary related actions, for example: ssh-ed25519 AAAA...) |
+**dictionary_transport** | optional | string | Transport for the dictionary actions. SSH uses the SSH fields below. REST API uses the AsyncOS REST API with the username and password above (AsyncOS 15.5.1 or later, for example Cisco-hosted ESA) |
+**ssh_username** | optional | string | SSH Username (Used for dictionary related actions when the dictionary transport is SSH) |
+**ssh_password** | optional | password | SSH Password (Used for dictionary related actions when the dictionary transport is SSH) |
+**ssh_host_key** | optional | string | SSH host public key in OpenSSH format (required when the dictionary transport is SSH, for example: ssh-ed25519 AAAA...) |
 
 ### Supported Actions
 

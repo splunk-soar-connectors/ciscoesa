@@ -19,6 +19,7 @@ CISCOESA_CONFIG_PASSWORD = "password"  # pragma: allowlist secret
 CISCOESA_CONFIG_SSH_USERNAME = "ssh_username"
 CISCOESA_CONFIG_SSH_PASSWORD = "ssh_password"  # pragma: allowlist secret
 CISCOESA_CONFIG_SSH_HOST_KEY = "ssh_host_key"
+CISCOESA_CONFIG_DICTIONARY_TRANSPORT = "dictionary_transport"
 CISCOESA_CONFIG_VERIFY_SSL = "verify_server_cert"
 CISCOESA_JSON_NAME = "name"
 CISCOESA_JSON_CLUSTER_MODE = "cluster_mode"
@@ -124,28 +125,21 @@ CISCOESA_REMOVE_DICTIONARY_SUCCESS_MESSAGE = "Successfully removed entry from di
 CISCOESA_REMOVE_DICTIONARY_ERROR_MESSAGE = 'Error occurred while attempting to remove dictionary entry from "{dictionary_name}": {error}'
 CISCOESA_MODIFY_DICTIONARY_INVALID_ESCAPE_CHAR = "Command contained invalid escape character:"
 CISCOESA_DICTIONARY_WORDS_ENDPOINT = "/esa/api/v2.0/config/dictionaries/{dictionary_name}/words"
-CISCOESA_DICTIONARY_NAME_ERROR = "Dictionary names may contain only letters, numbers, dash, dot, and underscore (maximum 128 characters)"
+CISCOESA_DICTIONARY_REST_SUCCESS_CODES = (200, 201, 204)
+CISCOESA_DICTIONARY_NAME_ERROR = (
+    "Dictionary names may contain only letters, numbers, dash, dot, and underscore (maximum 128 characters) and cannot consist only of dots"
+)
+CISCOESA_DICTIONARY_TRANSPORT_SSH = "SSH"
+CISCOESA_DICTIONARY_TRANSPORT_REST = "REST API"
+CISCOESA_DICTIONARY_TRANSPORTS = (CISCOESA_DICTIONARY_TRANSPORT_SSH, CISCOESA_DICTIONARY_TRANSPORT_REST)
+CISCOESA_DICTIONARY_TRANSPORT_ERROR = 'Invalid dictionary transport "{transport}" in the asset configuration. Use "SSH" or "REST API"'
+CISCOESA_DICTIONARY_USING_REST_MESSAGE = "Dictionary transport is REST API, using the AsyncOS REST API"
 CISCOESA_DICTIONARY_REST_NOT_FOUND_MESSAGE = "Not Found."
-CISCOESA_DICTIONARY_SSH_NOT_CONFIGURED_MESSAGE = "SSH is not configured, using the AsyncOS REST API for the dictionary action"
-CISCOESA_DICTIONARY_SSH_PARTIALLY_CONFIGURED_MESSAGE = (
-    "SSH is not fully configured (missing: {missing}), using the AsyncOS REST API for the dictionary action"
+CISCOESA_DICTIONARY_REST_UNSUPPORTED_HINT = (
+    "The dictionary REST API may not be available on this ESA (it needs AsyncOS 15.5.1 or later). "
+    "On older AsyncOS versions, set the dictionary transport to SSH"
 )
-CISCOESA_DICTIONARY_SSH_UNREACHABLE_ERROR = "The ESA is not reachable over SSH on port 22"
-CISCOESA_DICTIONARY_SSH_FALLBACK_MESSAGE = "{ssh_error}, falling back to the AsyncOS REST API for the dictionary action"
-CISCOESA_DICTIONARY_REST_FALLBACK_FAILED_MESSAGE = "{ssh_error}. AsyncOS REST API fallback also failed: {rest_error}"
-CISCOESA_DICTIONARY_REST_UNSUPPORTED_MESSAGE = "The dictionary REST API is not available on this ESA (verified on AsyncOS 15.5.1 and later)"
-CISCOESA_DICTIONARY_REST_UNSUPPORTED_SSH_NOT_CONFIGURED_HINT = (
-    "Configure the SSH username, SSH password and SSH host public key to use SSH for dictionary actions"
-)
-CISCOESA_DICTIONARY_REST_UNSUPPORTED_SSH_PARTIALLY_CONFIGURED_HINT = (
-    "Configure the missing SSH fields ({missing}) to use SSH for dictionary actions"
-)
-CISCOESA_DICTIONARY_REST_UNSUPPORTED_SSH_UNREACHABLE_HINT = (
-    "Allow SSH (port 22) from SOAR to the ESA, or upgrade AsyncOS to a version with the dictionary REST API"
-)
-CISCOESA_DICTIONARY_REST_UNEXPECTED_RESPONSE = (
-    "Unexpected response from the AsyncOS REST API, the dictionary words were not found in the response: {response}"
-)
+CISCOESA_DICTIONARY_REST_UNEXPECTED_RESPONSE = "Unexpected response from the AsyncOS REST API: {response}"
 CISCOESA_DICTIONARY_REST_COMMIT_MESSAGE = "Using the AsyncOS REST API, changes are applied immediately and the commit message is not used"
 CISCOESA_VALIDATE_INTEGER_MESSAGE = "Please provide a valid integer value in the {key} parameter"
 CISCOESA_ERROR_MESSAGE = "Unknown error occurred. Please check the asset configuration and|or action parameters"
