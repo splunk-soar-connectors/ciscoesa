@@ -7,7 +7,7 @@
     "license": "Copyright (c) 2017-2026 Splunk Inc.",
     "main_module": "ciscoesa_connector.py",
     "type": "investigative",
-    "app_version": "3.0.3-beta",
+    "app_version": "3.0.3",
     "utctime_updated": "2026-07-20T18:31:42.240003Z",
     "product_vendor": "Cisco",
     "product_name": "Cisco ESA",
@@ -1966,9 +1966,9 @@
                     ]
                 },
                 "commit_message": {
-                    "description": "Commit message to add the item to the dictionary on the server at the end of this action",
+                    "description": "Commit message to add the item to the dictionary on the server at the end of this action (required when the dictionary transport is SSH, not used with the REST API)",
                     "data_type": "string",
-                    "required": true,
+                    "required": false,
                     "order": 2
                 },
                 "cluster_mode": {
@@ -2096,9 +2096,9 @@
                     ]
                 },
                 "commit_message": {
-                    "description": "Commit message to remove the item from the dictionary on the server at the end of this action",
+                    "description": "Commit message to remove the item from the dictionary on the server at the end of this action (required when the dictionary transport is SSH, not used with the REST API)",
                     "data_type": "string",
-                    "required": true,
+                    "required": false,
                     "order": 2
                 },
                 "cluster_mode": {

@@ -235,11 +235,36 @@ class TestTransportSelection(ConnectorTestCase):
         self.assertEqual(self.calls, [])
 
 
+class TestSshDictionaryChanges(ConnectorTestCase):
+    def test_ssh_add_and_remove_build_commands_and_succeed(self):
+        for cluster_mode, prefix in ((False, ""), (True, "clustermode cluster;")):
+            connector = self.connector(transport="SSH")
+            commands = []
+            connector._esa_helper._send_command = lambda command, timeout=0, commands=commands: commands.append(command) or (True, "", 0)
+            param = {"name": "SOAR_TEST", "value": 'a"b', "commit_message": "m", "cluster_mode": cluster_mode}
+            result = self.run_action(connector, "_handle_add_dictionary_item", param)
+            self.assertTrue(result.status, result.message)
+            self.assertEqual(result.message, consts.CISCOESA_ADD_DICTIONARY_SUCCESS_MESSAGE)
+            result = self.run_action(connector, "_handle_remove_dictionary_item", param)
+            self.assertTrue(result.status, result.message)
+            self.assertEqual(result.message, consts.CISCOESA_REMOVE_DICTIONARY_SUCCESS_MESSAGE)
+            self.assertEqual(
+                commands,
+                [
+                    prefix + 'dictionaryconfig edit SOAR_TEST new "a\\"b";commit "m";',
+                    prefix + 'dictionaryconfig edit SOAR_TEST delete "a\\"b";commit "m";',
+                ],
+            )
+        self.assertEqual(self.calls, [])
+
+
 class TestRestDictionaryActions(ConnectorTestCase):
     def test_add_and_remove_bodies_and_cluster_mode(self):
         connector = self.connector(transport="REST API")
         self.responses["post"] = FakeResponse(201, {"data": {"message": "Added Successfully"}})
-        result = self.run_action(connector, "_handle_add_dictionary_item", {"name": "SOAR_TEST", "value": 'a"b\\c', "cluster_mode": True, "commit_message": "m"})
+        result = self.run_action(
+            connector, "_handle_add_dictionary_item", {"name": "SOAR_TEST", "value": 'a"b\\c', "cluster_mode": True, "commit_message": "m"}
+        )
         self.assertTrue(result.status, result.message)
         self.assertEqual(result.message, consts.CISCOESA_ADD_DICTIONARY_SUCCESS_MESSAGE)
         self.assertEqual(self.calls[-1]["json"], {"data": {"words": [['a"b\\c']]}})
@@ -247,7 +272,9 @@ class TestRestDictionaryActions(ConnectorTestCase):
 
         for status_code, body in ((200, {"data": {"message": "Deleted Successfully"}}), (204, "")):
             self.responses["delete"] = FakeResponse(status_code, body)
-            result = self.run_action(connector, "_handle_remove_dictionary_item", {"name": "SOAR_TEST", "value": "restword1", "commit_message": "m"})
+            result = self.run_action(
+                connector, "_handle_remove_dictionary_item", {"name": "SOAR_TEST", "value": "restword1", "commit_message": "m"}
+            )
             self.assertTrue(result.status, result.message)
             self.assertEqual(self.calls[-1]["json"], {"data": {"words": ["restword1"]}})
 
@@ -281,12 +308,76 @@ class TestRestDictionaryActions(ConnectorTestCase):
 
     def test_malformed_rows_are_rejected(self):
         connector = self.connector(transport="REST API")
-        for words in ([["seedword", 1], 5], [["seedword", 1], []], [["", 1]], [[None, 1]], [["a", 1, 2]], "notalist"):
+        for words in (
+            [["seedword", 1], 5],
+            [["seedword", 1], []],
+            [["", 1]],
+            [[None, 1]],
+            [["a", 1, 2]],
+            [["a", 1, "prefix", "x"]],
+            [["a", None]],
+            [["a", True]],
+            [["a", "x"]],
+            "notalist",
+        ):
             self.responses["get"] = FakeResponse(200, {"data": {"words": words}})
             result = self.run_action(connector, "_handle_list_dictionary_items", {"name": "SOAR_TEST"})
             self.assertFalse(result.status, words)
             self.assertIn("Unexpected response from the AsyncOS REST API", result.message)
             self.assertEqual(result.data, [])
+
+    def test_smart_identifiers_are_listed_with_plain_terms(self):
+        # AsyncOS returns smart identifiers with an optional third field (the prefix option)
+        connector = self.connector(transport="REST API")
+        words = [["seedword", 1], ["*credit", 2, "prefix"], ["*aba", 1, ""], ["eno"]]
+        self.responses["get"] = FakeResponse(200, {"data": {"words": words}})
+        result = self.run_action(connector, "_handle_list_dictionary_items", {"name": "SOAR_TEST"})
+        self.assertTrue(result.status, result.message)
+        self.assertEqual(
+            result.data,
+            [
+                {"value": "seedword", "weight": "1"},
+                {"value": "*credit", "weight": "2"},
+                {"value": "*aba", "weight": "1"},
+                {"value": "eno", "weight": "1"},
+            ],
+        )
+        self.assertEqual(result.summary, {"total_items": 4})
+
+    def test_undecodable_error_body_keeps_http_status(self):
+        class BadJsonResponse(FakeResponse):
+            def json(self):
+                raise ValueError("Expecting value: line 1 column 1 (char 0)")
+
+        connector = self.connector(transport="REST API")
+        self.responses["get"] = BadJsonResponse(502, content_type="application/json", text="<html>Bad Gateway</html>")
+        result = self.run_action(connector, "_handle_list_dictionary_items", {"name": "SOAR_TEST"})
+        self.assertFalse(result.status)
+        self.assertIn("Status code: 502", result.message)
+        self.assertIn("Unable to parse the response", result.message)
+
+    def test_config_success_codes_do_not_depend_on_the_body(self):
+        class BadJsonResponse(FakeResponse):
+            def json(self):
+                raise ValueError("Expecting value: line 1 column 1 (char 0)")
+
+        connector = self.connector(transport="REST API")
+        for response in (
+            FakeResponse(200, "", content_type="application/json"),
+            FakeResponse(200, "Deleted", content_type="text/plain", text="Deleted"),
+            BadJsonResponse(201, content_type="application/json", text="<html>Created</html>"),
+            FakeResponse(204, ""),
+        ):
+            self.responses["delete"] = response
+            result = self.run_action(connector, "_handle_remove_dictionary_item", {"name": "SOAR_TEST", "value": "x"})
+            self.assertTrue(result.status, result.message)
+
+        # A list response that is not the words object is still an error, with a dictionary (not report) message
+        self.responses["get"] = FakeResponse(200, "hello", content_type="text/plain", text="hello")
+        result = self.run_action(connector, "_handle_list_dictionary_items", {"name": "SOAR_TEST"})
+        self.assertFalse(result.status)
+        self.assertIn("Unexpected response from the AsyncOS REST API", result.message)
+        self.assertNotIn("report", result.message)
 
     def test_empty_dictionary_is_success(self):
         connector = self.connector(transport="REST API")
@@ -313,12 +404,20 @@ class TestDictionaryValidation(ConnectorTestCase):
         self.assertTrue(result.status, result.message)
         self.assertTrue(self.calls[-1]["url"].endswith("/dictionaries/my.dict-1/words"))
 
-    def test_rest_ignores_commit_message(self):
+    def test_commit_message_required_only_for_ssh(self):
+        connector = self.connector(transport="SSH")
+        connector._esa_helper._send_command = mock.Mock(side_effect=AssertionError("SSH must not be used"))
+        for handler in ("_handle_add_dictionary_item", "_handle_remove_dictionary_item"):
+            result = self.run_action(connector, handler, {"name": "SOAR_TEST", "value": "x"})
+            self.assertFalse(result.status)
+            self.assertIn(consts.CISCOESA_DICTIONARY_COMMIT_MESSAGE_REQUIRED, result.message)
+
         connector = self.connector(transport="REST API")
         self.responses["post"] = FakeResponse(201, "")
-        result = self.run_action(connector, "_handle_add_dictionary_item", {"name": "SOAR_TEST", "value": "x", "commit_message": "m"})
-        self.assertTrue(result.status, result.message)
-        self.assertEqual(self.calls[-1]["json"], {"data": {"words": [["x"]]}})
+        self.responses["delete"] = FakeResponse(200, {"data": {}})
+        for handler in ("_handle_add_dictionary_item", "_handle_remove_dictionary_item"):
+            result = self.run_action(connector, handler, {"name": "SOAR_TEST", "value": "x"})
+            self.assertTrue(result.status, result.message)
 
 
 class TestSharedRestHelperContract(ConnectorTestCase):

@@ -126,6 +126,7 @@ CISCOESA_REMOVE_DICTIONARY_ERROR_MESSAGE = 'Error occurred while attempting to r
 CISCOESA_MODIFY_DICTIONARY_INVALID_ESCAPE_CHAR = "Command contained invalid escape character:"
 CISCOESA_DICTIONARY_WORDS_ENDPOINT = "/esa/api/v2.0/config/dictionaries/{dictionary_name}/words"
 CISCOESA_DICTIONARY_REST_SUCCESS_CODES = (200, 201, 204)
+CISCOESA_DICTIONARY_DEFAULT_WEIGHT = 1
 CISCOESA_DICTIONARY_NAME_ERROR = (
     "Dictionary names may contain only letters, numbers, dash, dot, and underscore (maximum 128 characters) and cannot consist only of dots"
 )
@@ -134,6 +135,7 @@ CISCOESA_DICTIONARY_TRANSPORT_REST = "REST API"
 CISCOESA_DICTIONARY_TRANSPORTS = (CISCOESA_DICTIONARY_TRANSPORT_SSH, CISCOESA_DICTIONARY_TRANSPORT_REST)
 CISCOESA_DICTIONARY_TRANSPORT_ERROR = 'Invalid dictionary transport "{transport}" in the asset configuration. Use "SSH" or "REST API"'
 CISCOESA_DICTIONARY_USING_REST_MESSAGE = "Dictionary transport is REST API, using the AsyncOS REST API"
+CISCOESA_DICTIONARY_COMMIT_MESSAGE_REQUIRED = "The commit_message parameter is required when the dictionary transport is SSH"
 CISCOESA_DICTIONARY_REST_NOT_FOUND_MESSAGE = "Not Found."
 CISCOESA_DICTIONARY_REST_UNSUPPORTED_HINT = (
     "The dictionary REST API may not be available on this ESA (it needs AsyncOS 15.5.1 or later). "

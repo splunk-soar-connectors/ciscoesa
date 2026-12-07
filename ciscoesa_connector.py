@@ -92,6 +92,7 @@ class CiscoesaConnector(BaseConnector):
         self._username = None
         self._password = None
         self._verify_server_cert = True
+        self._last_rest_status_code = None
 
         return
 
@@ -279,7 +280,16 @@ class CiscoesaConnector(BaseConnector):
             # r.text is guaranteed to be NON None, it will be empty, but not None
             msg_string = consts.CISCOESA_ERROR_JSON_PARSE.format(raw_text=response.text)
             self.error_print(msg_string, e)
-            return action_result.set_status(phantom.APP_ERROR, msg_string, e), response_data
+            if success_codes and response.status_code in success_codes:
+                # Configuration APIs report success through the status code, keep the unparsed body as information
+                response_data = {"message": response.text}
+            elif response.status_code not in (success_codes or (consts.CISCOESA_REST_RESP_SUCCESS,)):
+                # Keep the HTTP status (for example a 502 from a gateway) and add the parse failure as the detail
+                return action_result.set_status(
+                    phantom.APP_ERROR, consts.CISCOESA_ERROR_FROM_SERVER.format(status=response.status_code, detail=msg_string)
+                ), response_data
+            else:
+                return action_result.set_status(phantom.APP_ERROR, msg_string, e), response_data
 
         if response.status_code in ERROR_RESPONSE_DICT:
             message = ERROR_RESPONSE_DICT[response.status_code]
@@ -295,8 +305,9 @@ class CiscoesaConnector(BaseConnector):
         # In case of success scenario. Report and connectivity APIs only accept 200 OK. Configuration APIs (for example
         # adding dictionary words) pass success_codes to also accept 201 Created or an empty 204 No Content.
         if response.status_code in (success_codes or (consts.CISCOESA_REST_RESP_SUCCESS,)):
-            if response.status_code != consts.CISCOESA_REST_RESP_SUCCESS and not isinstance(response_data, dict):
-                # Configuration APIs report success through the status code, the body (if any) is informational
+            if success_codes and not isinstance(response_data, dict):
+                # Configuration APIs report success through the status code, the body (if any) is informational. A list
+                # response without data.words is still rejected by the dictionary parser.
                 response_data = {"message": response_data} if response_data else {}
 
             # If response obtained is not in object format
@@ -554,8 +565,11 @@ class CiscoesaConnector(BaseConnector):
         """
         return bool(ciscoesa_helper.DICTIONARY_NAME_PATTERN.fullmatch(dictionary_name)) and bool(dictionary_name.strip("."))
 
-    def _validate_dictionary_request(self, dictionary_name):
-        """Validate the dictionary transport and the dictionary name.
+    def _validate_dictionary_request(self, dictionary_name, commit_message=None, requires_commit_message=False):
+        """Validate the dictionary transport, the dictionary name and, for SSH changes, the commit message.
+
+        commit_message is optional in the action parameters because the REST API applies changes immediately and does
+        not use it. SSH still needs it for the "commit" command.
 
         :return: error message, or None when the request is valid
         """
@@ -563,6 +577,8 @@ class CiscoesaConnector(BaseConnector):
             return consts.CISCOESA_DICTIONARY_TRANSPORT_ERROR.format(transport=self._dictionary_transport)
         if not self._is_valid_dictionary_name(dictionary_name):
             return consts.CISCOESA_DICTIONARY_NAME_ERROR
+        if requires_commit_message and self._dictionary_transport == consts.CISCOESA_DICTIONARY_TRANSPORT_SSH and not commit_message:
+            return consts.CISCOESA_DICTIONARY_COMMIT_MESSAGE_REQUIRED
         return None
 
     def _dictionary_rest_call(self, dictionary_name, cluster_mode, method="get", json_body=None):
@@ -639,6 +655,10 @@ class CiscoesaConnector(BaseConnector):
     def _parse_rest_dictionary_items(response):
         """Parse the REST API words response ({"data": {"words": [[term, weight], ...]}}) into the same item format as SSH.
 
+        Smart identifiers (for example *credit) can have a third field, the prefix option: ["*credit", 2, "prefix"] or
+        ["*aba", 1, ""]. The prefix is accepted but not returned, so the value and weight outputs stay the same as SSH. A
+        missing weight is reported as the AsyncOS default weight 1.
+
         Returns None when the response does not contain a data.words list or contains a row that cannot be parsed, so a
         partial or unexpected response is not reported as a complete (or empty) dictionary.
         """
@@ -649,12 +669,18 @@ class CiscoesaConnector(BaseConnector):
         items = []
         for word in words:
             if isinstance(word, str) and word:
-                items.append({"value": word})
-            elif isinstance(word, (list, tuple)) and 1 <= len(word) <= 2 and isinstance(word[0], str) and word[0]:
-                details_dict = {"value": word[0]}
-                if len(word) == 2:
-                    details_dict["weight"] = str(word[1])
-                items.append(details_dict)
+                items.append({"value": word, "weight": str(consts.CISCOESA_DICTIONARY_DEFAULT_WEIGHT)})
+            elif (
+                isinstance(word, (list, tuple))
+                and 1 <= len(word) <= 3
+                and isinstance(word[0], str)
+                and word[0]
+                and (len(word) < 3 or isinstance(word[2], str))
+            ):
+                weight = word[1] if len(word) >= 2 else consts.CISCOESA_DICTIONARY_DEFAULT_WEIGHT
+                if isinstance(weight, bool) or not (isinstance(weight, int) or (isinstance(weight, str) and weight.isdigit())):
+                    return None
+                items.append({"value": word[0], "weight": str(weight)})
             else:
                 return None
         return items
@@ -711,10 +737,10 @@ class CiscoesaConnector(BaseConnector):
         action_result = self.add_action_result(ActionResult(dict(param)))
         dictionary_name = param[consts.CISCOESA_JSON_NAME]
         entry_value = param[consts.CISCOESA_JSON_VALUE]
-        commit_message = param[consts.CISCOESA_JSON_COMMIT_MESSAGE]
+        commit_message = param.get(consts.CISCOESA_JSON_COMMIT_MESSAGE)
         cluster_mode = param.get(consts.CISCOESA_JSON_CLUSTER_MODE, False)
 
-        error = self._validate_dictionary_request(dictionary_name)
+        error = self._validate_dictionary_request(dictionary_name, commit_message, requires_commit_message=True)
         if error:
             return action_result.set_status(
                 phantom.APP_ERROR, consts.CISCOESA_ADD_DICTIONARY_ERROR_MESSAGE.format(dictionary_name=dictionary_name, error=error)
@@ -754,10 +780,10 @@ class CiscoesaConnector(BaseConnector):
         action_result = self.add_action_result(ActionResult(dict(param)))
         dictionary_name = param[consts.CISCOESA_JSON_NAME]
         entry_value = param[consts.CISCOESA_JSON_VALUE]
-        commit_message = param[consts.CISCOESA_JSON_COMMIT_MESSAGE]
+        commit_message = param.get(consts.CISCOESA_JSON_COMMIT_MESSAGE)
         cluster_mode = param.get(consts.CISCOESA_JSON_CLUSTER_MODE, False)
 
-        error = self._validate_dictionary_request(dictionary_name)
+        error = self._validate_dictionary_request(dictionary_name, commit_message, requires_commit_message=True)
         if error:
             return action_result.set_status(
                 phantom.APP_ERROR, consts.CISCOESA_REMOVE_DICTIONARY_ERROR_MESSAGE.format(dictionary_name=dictionary_name, error=error)
