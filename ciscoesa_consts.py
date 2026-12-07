@@ -127,10 +127,24 @@ CISCOESA_DICTIONARY_WORDS_ENDPOINT = "/esa/api/v2.0/config/dictionaries/{diction
 CISCOESA_DICTIONARY_NAME_ERROR = "Dictionary names may contain only letters, numbers, dash, dot, and underscore (maximum 128 characters)"
 CISCOESA_DICTIONARY_REST_NOT_FOUND_MESSAGE = "Not Found."
 CISCOESA_DICTIONARY_SSH_NOT_CONFIGURED_MESSAGE = "SSH is not configured, using the AsyncOS REST API for the dictionary action"
-CISCOESA_DICTIONARY_SSH_UNREACHABLE_MESSAGE = "SSH is not reachable on the ESA, falling back to the AsyncOS REST API for the dictionary action"
-CISCOESA_DICTIONARY_REST_UNSUPPORTED_MESSAGE = (
-    "The dictionary REST API is not available on this ESA (verified on AsyncOS 15.5.1 and later). "
+CISCOESA_DICTIONARY_SSH_PARTIALLY_CONFIGURED_MESSAGE = (
+    "SSH is not fully configured (missing: {missing}), using the AsyncOS REST API for the dictionary action"
+)
+CISCOESA_DICTIONARY_SSH_UNREACHABLE_ERROR = "The ESA is not reachable over SSH on port 22"
+CISCOESA_DICTIONARY_SSH_FALLBACK_MESSAGE = "{ssh_error}, falling back to the AsyncOS REST API for the dictionary action"
+CISCOESA_DICTIONARY_REST_FALLBACK_FAILED_MESSAGE = "{ssh_error}. AsyncOS REST API fallback also failed: {rest_error}"
+CISCOESA_DICTIONARY_REST_UNSUPPORTED_MESSAGE = "The dictionary REST API is not available on this ESA (verified on AsyncOS 15.5.1 and later)"
+CISCOESA_DICTIONARY_REST_UNSUPPORTED_SSH_NOT_CONFIGURED_HINT = (
     "Configure the SSH username, SSH password and SSH host public key to use SSH for dictionary actions"
+)
+CISCOESA_DICTIONARY_REST_UNSUPPORTED_SSH_PARTIALLY_CONFIGURED_HINT = (
+    "Configure the missing SSH fields ({missing}) to use SSH for dictionary actions"
+)
+CISCOESA_DICTIONARY_REST_UNSUPPORTED_SSH_UNREACHABLE_HINT = (
+    "Allow SSH (port 22) from SOAR to the ESA, or upgrade AsyncOS to a version with the dictionary REST API"
+)
+CISCOESA_DICTIONARY_REST_UNEXPECTED_RESPONSE = (
+    "Unexpected response from the AsyncOS REST API, the dictionary words were not found in the response: {response}"
 )
 CISCOESA_DICTIONARY_REST_COMMIT_MESSAGE = "Using the AsyncOS REST API, changes are applied immediately and the commit message is not used"
 CISCOESA_VALIDATE_INTEGER_MESSAGE = "Please provide a valid integer value in the {key} parameter"

@@ -226,6 +226,7 @@ class CiscoesaConnector(BaseConnector):
         """
 
         response_data = None
+        self._last_rest_status_code = None
 
         try:
             request_func = getattr(requests, method)
@@ -256,10 +257,16 @@ class CiscoesaConnector(BaseConnector):
             self.error_print(consts.CISCOESA_ERROR_SERVER_CONNECTIVITY, e)
             return action_result.set_status(phantom.APP_ERROR, consts.CISCOESA_ERROR_SERVER_CONNECTIVITY, e), response_data
 
+        self._last_rest_status_code = response.status_code
+
         # Try parsing the json
         try:
             content_type = response.headers.get("content-type")
-            if content_type and content_type.find("json") != -1:
+            if response.status_code != consts.CISCOESA_REST_RESP_SUCCESS and not response.text.strip():
+                # Empty body, for example 204 No Content or an error without details, even when the content type
+                # says JSON. A 200 report response keeps the existing parsing.
+                response_data = {}
+            elif content_type and content_type.find("json") != -1:
                 response_data = response.json()
             else:
                 response_data = response.text
@@ -274,8 +281,7 @@ class CiscoesaConnector(BaseConnector):
             message = ERROR_RESPONSE_DICT[response.status_code]
 
             # overriding message if available in response
-            if isinstance(response_data, dict):
-                message = response_data.get("error", {}).get("message", message)
+            message = self._get_response_error_message(response_data, message)
 
             self.error_print(consts.CISCOESA_ERROR_FROM_SERVER.format(status=response.status_code, detail=message))
             return action_result.set_status(
@@ -285,8 +291,9 @@ class CiscoesaConnector(BaseConnector):
         # In case of success scenario. Report APIs return 200 OK, configuration APIs (for example adding dictionary
         # words) can return 201 Created or an empty 204 No Content.
         if 200 <= response.status_code < 300:
-            if response.status_code != consts.CISCOESA_REST_RESP_SUCCESS and not response_data:
-                response_data = {}
+            if response.status_code != consts.CISCOESA_REST_RESP_SUCCESS and not isinstance(response_data, dict):
+                # Configuration APIs report success through the status code, the body (if any) is informational
+                response_data = {"message": response_data} if response_data else {}
 
             # If response obtained is not in object format
             if not isinstance(response_data, dict):
@@ -300,14 +307,25 @@ class CiscoesaConnector(BaseConnector):
         # If response code is unknown
         message = consts.CISCOESA_REST_RESP_OTHER_ERROR_MESSAGE
 
-        if isinstance(response_data, dict):
-            message = response_data.get("error", {}).get("message", message)
+        message = self._get_response_error_message(response_data, message)
 
         self.error_print(consts.CISCOESA_ERROR_FROM_SERVER.format(status=response.status_code, detail=message))
 
         return action_result.set_status(
             phantom.APP_ERROR, consts.CISCOESA_ERROR_FROM_SERVER, status=response.status_code, detail=message
         ), response_data
+
+    @staticmethod
+    def _get_response_error_message(response_data, default_message):
+        """Return the error message from an AsyncOS JSON error body, accepting {"error": {"message": ...}} or {"error": "..."}."""
+        if not isinstance(response_data, dict):
+            return default_message
+        error = response_data.get("error")
+        if isinstance(error, dict):
+            return error.get("message") or default_message
+        if isinstance(error, str) and error:
+            return error
+        return default_message
 
     def _decode_url(self, param):
         """Process URL and return it stripped
@@ -542,17 +560,15 @@ class CiscoesaConnector(BaseConnector):
         if phantom.is_success(ret_val):
             return True, response, False
 
-        error = response.get("error") if isinstance(response, dict) else None
-        if isinstance(error, dict) and error.get("message"):
-            message = error["message"]
+        not_found = self._last_rest_status_code == consts.CISCOESA_REST_RESP_NOT_FOUND
+        message = self._get_response_error_message(response, None)
+        if message:
             # A missing dictionary returns 404 "Dictionary does not exist.", while an AsyncOS version without the
             # dictionary API returns 404 "Not Found."
-            unsupported = str(error.get("code")) == str(consts.CISCOESA_REST_RESP_NOT_FOUND) and (
-                message == consts.CISCOESA_DICTIONARY_REST_NOT_FOUND_MESSAGE
-            )
-            return False, message, unsupported
+            return False, message, not_found and message == consts.CISCOESA_DICTIONARY_REST_NOT_FOUND_MESSAGE
 
-        return False, rest_action_result.get_message(), False
+        # A 404 without an AsyncOS error message (for example an HTML or plain text page) means the endpoint does not exist
+        return False, rest_action_result.get_message(), not_found
 
     def _run_dictionary_operation(self, ssh_operation, rest_operation):
         """Run a dictionary operation over SSH (default) and fall back to the AsyncOS REST API.
@@ -566,22 +582,34 @@ class CiscoesaConnector(BaseConnector):
         :return: (transport, success, output) where transport is "ssh" or "rest"
         """
         ssh_error = None
-        if self._esa_helper.is_ssh_configured():
+        missing_ssh_fields = self._esa_helper.missing_ssh_fields()
+        if not missing_ssh_fields:
             self._esa_helper.ssh_unreachable = False
-            success, output, _ = ssh_operation()
+            success, output, detail = ssh_operation()
             if success or not self._esa_helper.ssh_unreachable:
                 return "ssh", success, output
-            ssh_error = output
-            self.save_progress(consts.CISCOESA_DICTIONARY_SSH_UNREACHABLE_MESSAGE)
+            # Report the network problem, not the generic "verify the SSH credentials" message: the credentials were not tried
+            ssh_error = consts.CISCOESA_DICTIONARY_SSH_UNREACHABLE_ERROR
+            detail = str(detail).strip() if detail else ""
+            if detail:
+                ssh_error = f"{ssh_error} ({detail})"
+            self.save_progress(consts.CISCOESA_DICTIONARY_SSH_FALLBACK_MESSAGE.format(ssh_error=ssh_error))
+            unsupported_hint = consts.CISCOESA_DICTIONARY_REST_UNSUPPORTED_SSH_UNREACHABLE_HINT
+        elif len(missing_ssh_fields) < len(ciscoesa_helper.SSH_FIELD_NAMES):
+            # Some SSH fields are set, so the user probably meant to use SSH: name the missing ones
+            missing = ", ".join(missing_ssh_fields)
+            self.save_progress(consts.CISCOESA_DICTIONARY_SSH_PARTIALLY_CONFIGURED_MESSAGE.format(missing=missing))
+            unsupported_hint = consts.CISCOESA_DICTIONARY_REST_UNSUPPORTED_SSH_PARTIALLY_CONFIGURED_HINT.format(missing=missing)
         else:
             self.save_progress(consts.CISCOESA_DICTIONARY_SSH_NOT_CONFIGURED_MESSAGE)
+            unsupported_hint = consts.CISCOESA_DICTIONARY_REST_UNSUPPORTED_SSH_NOT_CONFIGURED_HINT
 
         success, output, unsupported = rest_operation()
         if not success:
             if unsupported:
-                output = consts.CISCOESA_DICTIONARY_REST_UNSUPPORTED_MESSAGE
+                output = f"{consts.CISCOESA_DICTIONARY_REST_UNSUPPORTED_MESSAGE}. {unsupported_hint}"
             if ssh_error:
-                output = f"{ssh_error}. AsyncOS REST API fallback also failed: {output}"
+                output = consts.CISCOESA_DICTIONARY_REST_FALLBACK_FAILED_MESSAGE.format(ssh_error=ssh_error, rest_error=output)
 
         return "rest", success, output
 
@@ -603,11 +631,17 @@ class CiscoesaConnector(BaseConnector):
 
     @staticmethod
     def _parse_rest_dictionary_items(response):
-        """Parse the REST API words response ({"data": {"words": [[term, weight], ...]}}) into the same item format as SSH."""
+        """Parse the REST API words response ({"data": {"words": [[term, weight], ...]}}) into the same item format as SSH.
+
+        Returns None when the response does not contain a data.words list, so an unexpected response is not reported as an
+        empty dictionary.
+        """
         data = response.get("data") if isinstance(response, dict) else None
         words = data.get("words") if isinstance(data, dict) else None
+        if not isinstance(words, list):
+            return None
         items = []
-        for word in words or []:
+        for word in words:
             if isinstance(word, (list, tuple)) and word:
                 details_dict = {"value": str(word[0])}
                 if len(word) > 1:
@@ -649,6 +683,13 @@ class CiscoesaConnector(BaseConnector):
 
         if transport == "rest":
             dictionary_items = self._parse_rest_dictionary_items(output)
+            if dictionary_items is None:
+                return action_result.set_status(
+                    phantom.APP_ERROR,
+                    consts.CISCOESA_LIST_DICTIONARY_ERROR_MESSAGE.format(
+                        dictionary_name=dictionary_name, error=consts.CISCOESA_DICTIONARY_REST_UNEXPECTED_RESPONSE.format(response=output)
+                    ),
+                )
         else:
             dictionary_items = self._parse_ssh_dictionary_items(output)
 
