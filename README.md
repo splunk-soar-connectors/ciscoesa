@@ -8,6 +8,21 @@ Minimum Product Version: 5.4.0
 
 This app supports investigation on the Cisco Email Security Appliance (ESA) device
 
+### Dictionary actions: SSH or AsyncOS REST API
+
+The **list dictionary items**, **add dictionary item** and **remove dictionary item** actions use the transport selected in the **dictionary_transport** asset setting:
+
+- **SSH** (default): the actions use SSH (port 22) with the SSH username, SSH password and SSH host public key, as in earlier versions. Existing assets without this setting keep using SSH.
+- **REST API**: the actions use the AsyncOS REST API (the same API and credentials used by **test connectivity**). Use this for ESAs that do not allow direct SSH access, such as Cisco-hosted Secure Email Cloud Gateway (CES). The SSH fields are not used.
+
+There is no automatic fallback between the two: errors from the selected transport are reported as they are.
+
+When using the REST API:
+
+- The dictionary REST API is available on newer AsyncOS versions (verified on 15.5.1 and 16.0.1; not available on 14.2). On older versions, use SSH.
+- The asset user needs the Administrator role (or Cloud Administrator on Cisco-hosted ESA) for all three dictionary actions, including **list dictionary items**: the AsyncOS configuration APIs support only these roles. **test connectivity** uses a different API, so it can pass even when the user cannot access dictionaries. See the [AsyncOS API guide](https://www.cisco.com/c/en/us/td/docs/security/esa/esa16-0/api_guide/b_Secure_Email_API_Guide_16-0/b_ESA_API_Guide_chapter_010.html).
+- Changes are applied immediately, so the **commit_message** parameter is optional and not used. With SSH, **commit_message** is required for **add dictionary item** and **remove dictionary item**.
+
 ### Configuration variables
 
 This table lists the configuration variables required to operate Cisco ESA. These variables are specified when configuring a Cisco ESA asset in Splunk SOAR.
@@ -18,9 +33,10 @@ VARIABLE | REQUIRED | TYPE | DESCRIPTION
 **verify_server_cert** | optional | boolean | Verify server certificate |
 **username** | required | string | Username |
 **password** | required | password | Password |
-**ssh_username** | optional | string | SSH Username (Used for dictionary related actions) |
-**ssh_password** | optional | password | SSH Password (Used for dictionary related actions) |
-**ssh_host_key** | optional | string | SSH host public key in OpenSSH format (required for dictionary related actions, for example: ssh-ed25519 AAAA...) |
+**dictionary_transport** | optional | string | Transport for the dictionary actions. SSH uses the SSH fields below. REST API uses the AsyncOS REST API with the username and password above (AsyncOS 15.5.1 or later, for example Cisco-hosted ESA) |
+**ssh_username** | optional | string | SSH Username (Used for dictionary related actions when the dictionary transport is SSH) |
+**ssh_password** | optional | password | SSH Password (Used for dictionary related actions when the dictionary transport is SSH) |
+**ssh_host_key** | optional | string | SSH host public key in OpenSSH format (required when the dictionary transport is SSH, for example: ssh-ed25519 AAAA...) |
 
 ### Supported Actions
 
@@ -390,7 +406,7 @@ PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 --------- | -------- | ----------- | ---- | --------
 **name** | required | Name of dictionary to add an item to | string | `ciscoesa dictionary name` |
 **value** | required | Value of entry to add to dictionary | string | `ciscoesa item value` |
-**commit_message** | required | Commit message to add the item to the dictionary on the server at the end of this action | string | |
+**commit_message** | optional | Commit message to add the item to the dictionary on the server at the end of this action (required when the dictionary transport is SSH, not used with the REST API) | string | |
 **cluster_mode** | optional | Enable machine mode as cluster on ESA | boolean | |
 
 #### Action Output
@@ -423,7 +439,7 @@ PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 --------- | -------- | ----------- | ---- | --------
 **name** | required | Name of dictionary to remove an item from | string | `ciscoesa dictionary name` |
 **value** | required | Value of entry to remove from dictionary | string | `ciscoesa item value` |
-**commit_message** | required | Commit message to remove the item from the dictionary on the server at the end of this action | string | |
+**commit_message** | optional | Commit message to remove the item from the dictionary on the server at the end of this action (required when the dictionary transport is SSH, not used with the REST API) | string | |
 **cluster_mode** | optional | Enable machine mode as cluster on ESA | boolean | |
 
 #### Action Output
