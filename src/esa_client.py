@@ -82,9 +82,11 @@ def send_request(
             params=params,
             json=json_body,
             timeout=timeout,
-            # Legacy (requests) followed redirects. httpx2 drops the login on a
-            # redirect to another host, as requests does
-            follow_redirects=True,
+            # Legacy (requests) followed redirects, and only sent GET. A redirect
+            # turns POST or DELETE into a GET that would look like success, so other
+            # methods return the redirect status instead. httpx2 drops the login on
+            # a redirect to another host, as requests does
+            follow_redirects=method.upper() == "GET",
             verify=asset.verify_server_cert is not False,
             **options,
         )

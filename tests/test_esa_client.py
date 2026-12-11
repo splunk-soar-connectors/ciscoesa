@@ -48,6 +48,17 @@ def test_sends_basic_auth_json_accept_and_the_tls_setting(esa, asset) -> None:
     assert request.timeout == 60
 
 
+@pytest.mark.parametrize("method", ["POST", "DELETE"])
+def test_changes_do_not_follow_redirects(esa, asset, method) -> None:
+    # A followed redirect would turn the change into a GET and report success
+    esa.reply(method, WORDS, Reply(status=302))
+    with pytest.raises(EsaHTTPError) as error:
+        rest_call(asset, WORDS, method=method, success_codes=CONFIG_CODES)
+
+    assert esa.last.follow_redirects is False
+    assert error.value.status_code == 302
+
+
 @pytest.mark.parametrize("verify, expected", [(False, False), (None, True)])
 def test_verify_is_off_only_when_the_asset_turns_it_off(esa, verify, expected) -> None:
     esa.reply("GET", HEALTH, Reply(body={}))
