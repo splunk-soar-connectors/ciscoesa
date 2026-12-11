@@ -193,6 +193,29 @@ def test_cli_errors_and_exit_status_fail(client, output, exit_status) -> None:
     assert f"Exit Status: {exit_status}" in message
 
 
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda ssh: ssh.list_dictionary_items("SOAR_TEST", cluster_mode=True),
+        lambda ssh: ssh.add_dictionary_item("SOAR_TEST", "v", "m", cluster_mode=True),
+        lambda ssh: ssh.remove_dictionary_item(
+            "SOAR_TEST", "v", "m", cluster_mode=True
+        ),
+    ],
+    ids=["list", "add", "remove"],
+)
+def test_cluster_mode_on_a_standalone_esa_fails(client, call) -> None:
+    # What a standalone ESA's CLI answers to "clustermode cluster;"
+    client.channel = FakeChannel(
+        [b"Unknown command or missing feature key: clustermode\n"]
+    )
+    success, message = call(EsaSsh(make_asset()))
+
+    assert client.channel.command.startswith("clustermode cluster;dictionaryconfig")
+    assert success is False
+    assert "missing feature key: clustermode" in message
+
+
 def test_pages_and_password_lines_are_handled(client) -> None:
     channel = FakeChannel(
         [

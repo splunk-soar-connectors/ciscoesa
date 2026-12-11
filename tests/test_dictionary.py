@@ -15,6 +15,7 @@
 
 import pytest
 
+from src import esa_client
 from src.actions.dictionary import (
     AddDictionaryItemParams,
     ListDictionaryItemsParams,
@@ -203,6 +204,83 @@ def test_add_and_remove_bodies_and_cluster_mode(
     assert added.get_data() == [{"message": ADDED}]
     assert added.get_summary() == {"status": ADDED}
     assert (removed.get_status(), removed.get_message()) == (True, REMOVED)
+
+
+@pytest.mark.parametrize(
+    "cluster_mode, query",
+    [(True, {"mode": "cluster"}), ("true", {"mode": "cluster"}), (False, {}), ("", {})],
+)
+def test_rest_list_sends_cluster_mode_and_reads_the_same_reply(
+    esa, rest_asset, cluster_mode, query
+) -> None:
+    # The AsyncOS API guide shows the same words reply with and without mode=cluster
+    esa.reply(
+        "GET", WORDS, Reply(body=words(["seedword", 1], ["*credit", 2, "prefix"]))
+    )
+    result = list_items(rest_asset, cluster_mode=cluster_mode)
+
+    assert esa.last.query == {"device_type": "esa", **query}
+    assert result.get_data() == [
+        {"value": "seedword", "weight": "1"},
+        {"value": "*credit", "weight": "2"},
+    ]
+
+
+# The AsyncOS API guide says mode is required on a cluster and not supported on a
+# standalone ESA. The standalone error is the reply of a 16.0.1 lab ESA; the cluster
+# one is a placeholder, since the guide doesn't show it and we have no 15.5.1+ cluster.
+MODE_ERRORS = {
+    True: "Mode is a required parameter for email gateways in cluster mode.",
+    False: "Unsupported attribute(s) - mode.",
+}
+MODE_OK_REPLIES = {
+    "GET": Reply(body=words(["seedword", 1])),
+    "POST": Reply(status=201, body={"data": {"message": "Added Successfully"}}),
+    "DELETE": Reply(body={"data": {"message": "Deleted Successfully"}}),
+}
+
+
+@pytest.fixture
+def esa_like(esa, monkeypatch):
+    """The fake ESA, answering like a clustered or standalone ESA by the mode it gets."""
+
+    def make(clustered: bool):
+        def request(method, url, **kwargs):
+            sent_cluster = (kwargs.get("params") or {}).get("mode") == "cluster"
+            if sent_cluster == clustered:
+                reply = MODE_OK_REPLIES[method]
+            else:
+                reply = Reply(
+                    status=400, body=asyncos_error(400, MODE_ERRORS[clustered])
+                )
+            esa.replies[(method, WORDS)] = [reply]
+            return esa(method, url, **kwargs)
+
+        monkeypatch.setattr(esa_client.httpx2, "request", request)
+        return esa
+
+    return make
+
+
+@pytest.mark.parametrize("action", [list_items, add_item, remove_item])
+@pytest.mark.parametrize("clustered", [True, False], ids=["cluster", "standalone"])
+@pytest.mark.parametrize("cluster_mode", [True, False], ids=["mode_on", "mode_off"])
+def test_rest_cluster_mode_must_match_the_esa(
+    esa_like, rest_asset, action, clustered, cluster_mode
+) -> None:
+    esa = esa_like(clustered)
+    result = action(rest_asset, cluster_mode=cluster_mode)
+
+    # Sent as set, once, with no retry in the other mode
+    assert len(esa.requests) == 1
+    assert (esa.last.query.get("mode") == "cluster") is cluster_mode
+    if cluster_mode == clustered:
+        assert result.get_status() is True
+    else:
+        assert result.get_status() is False
+        assert result.get_message().endswith(
+            f"Status code: 400. Detail: {MODE_ERRORS[clustered]}"
+        )
 
 
 def test_missing_dictionary_keeps_status_and_detail(esa, rest_asset) -> None:
