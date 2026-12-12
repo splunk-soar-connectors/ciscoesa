@@ -299,6 +299,7 @@ def test_404_without_dictionary_api_gives_a_hint(esa, rest_asset, body) -> None:
     esa.reply("GET", WORDS, Reply(status=404, body=body))
     message = list_items(rest_asset).get_message()
     assert "Status code: 404" in message
+    assert ".." not in message
     assert "may not be available on this ESA (it needs AsyncOS 15.5.1" in message
 
 

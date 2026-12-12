@@ -193,8 +193,9 @@ def dictionary_rest_call(
             None,
             DICTIONARY_REST_NOT_FOUND_MESSAGE,
         ):
+            # The ESA text may already end with a period
             raise ActionFailure(
-                f"{e.message}. {DICTIONARY_REST_UNSUPPORTED_HINT}"
+                f"{e.message.rstrip('.')}. {DICTIONARY_REST_UNSUPPORTED_HINT}"
             ) from e
         raise
 
