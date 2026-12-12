@@ -4,9 +4,24 @@ Publisher: Splunk <br>
 Connector Version: 3.0.3 <br>
 Product Vendor: Cisco <br>
 Product Name: Cisco ESA <br>
-Minimum Product Version: 5.4.0
+Minimum Product Version: 7.0.0
 
 This app supports investigation on the Cisco Email Security Appliance (ESA) device
+
+### Dictionary actions: SSH or AsyncOS REST API
+
+The **list dictionary items**, **add dictionary item** and **remove dictionary item** actions use the transport selected in the **dictionary_transport** asset setting:
+
+- **SSH** (default): the actions use SSH (port 22) with the SSH username, SSH password and SSH host public key, as in earlier versions. Existing assets without this setting keep using SSH.
+- **REST API**: the actions use the AsyncOS REST API (the same API and credentials used by **test connectivity**). Use this for ESAs that do not allow direct SSH access, such as Cisco-hosted Secure Email Cloud Gateway (CES). The SSH fields are not used.
+
+There is no automatic fallback between the two: errors from the selected transport are reported as they are.
+
+When using the REST API:
+
+- The dictionary REST API is available on newer AsyncOS versions (verified on 15.5.1 and 16.0.1; not available on 14.2). On older versions, use SSH.
+- The asset user needs the Administrator role (or Cloud Administrator on Cisco-hosted ESA) for all three dictionary actions, including **list dictionary items**: the AsyncOS configuration APIs support only these roles. **test connectivity** uses a different API, so it can pass even when the user cannot access dictionaries. See the [AsyncOS API guide](https://www.cisco.com/c/en/us/td/docs/security/esa/esa16-0/api_guide/b_Secure_Email_API_Guide_16-0/b_ESA_API_Guide_chapter_010.html).
+- Changes are applied immediately, so the **commit_message** parameter is optional and not used. With SSH, **commit_message** is required for **add dictionary item** and **remove dictionary item**.
 
 ### Configuration variables
 
@@ -18,9 +33,10 @@ VARIABLE | REQUIRED | TYPE | DESCRIPTION
 **verify_server_cert** | optional | boolean | Verify server certificate |
 **username** | required | string | Username |
 **password** | required | password | Password |
-**ssh_username** | optional | string | SSH Username (Used for dictionary related actions) |
-**ssh_password** | optional | password | SSH Password (Used for dictionary related actions) |
-**ssh_host_key** | optional | string | SSH host public key in OpenSSH format (required for dictionary related actions, for example: ssh-ed25519 AAAA...) |
+**dictionary_transport** | optional | string | Transport for the dictionary actions. SSH uses the SSH fields below. REST API uses the AsyncOS REST API with the username and password above (AsyncOS 15.5.1 or later, for example Cisco-hosted ESA) |
+**ssh_username** | optional | string | SSH Username (Used for dictionary related actions when the dictionary transport is SSH) |
+**ssh_password** | optional | password | SSH Password (Used for dictionary related actions when the dictionary transport is SSH) |
+**ssh_host_key** | optional | string | SSH host public key in OpenSSH format (required when the dictionary transport is SSH, for example: ssh-ed25519 AAAA...) |
 
 ### Supported Actions
 
@@ -29,7 +45,8 @@ VARIABLE | REQUIRED | TYPE | DESCRIPTION
 [get report](#action-get-report) - Retrieve statistical reports from ESA <br>
 [list dictionary items](#action-list-dictionary-items) - List all entries of an ESA dictionary <br>
 [add dictionary item](#action-add-dictionary-item) - Add an entry to an ESA dictionary <br>
-[remove dictionary item](#action-remove-dictionary-item) - Remove an entry from an ESA dictionary
+[remove dictionary item](#action-remove-dictionary-item) - Remove an entry from an ESA dictionary <br>
+[make request](#action-make-request) - Call an AsyncOS REST API endpoint with the asset's login. The action completes for any HTTP status; check the status code in the summary or the status_code output.
 
 ## action: 'test connectivity'
 
@@ -38,13 +55,20 @@ Validate credentials provided for connectivity
 Type: **test** <br>
 Read only: **True**
 
+Basic test for app.
+
 #### Action Parameters
 
 No parameters are required for this action
 
 #### Action Output
 
-No Output
+DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
+--------- | ---- | -------- | --------------
+action_result.status | string | | success failure |
+action_result.message | string | | |
+summary.total_objects | numeric | | 1 |
+summary.total_objects_successful | numeric | | 1 |
 
 ## action: 'decode url'
 
@@ -65,11 +89,10 @@ PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 
 DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
 --------- | ---- | -------- | --------------
-action_result.status | string | | success failed |
-action_result.parameter.encoded_url | string | `url` `encoded url` | https://www.w3schools.com/tags/ref_urlencode.ASP#:~:text=URL%20Encoding%20(Percent%20Encoding)&text=URLs%20can%20only%20be%20sent,followed%20by%20two%20hexadecimal%20digits. |
+action_result.status | string | | success failure |
+action_result.message | string | | |
+action_result.parameter.encoded_url | string | `url` `encoded url` | |
 action_result.data.\*.decoded_url | string | `url` | https://www.w3schools.com/tags/ref_urlencode.ASP#:~:text=URL Encoding (Percent Encoding)&text=URLs can only be sent,followed by two hexadecimal digits. |
-action_result.summary | string | | |
-action_result.message | string | | Decoded entire URL Parsed from secure-web.cisco.com URL and decoded |
 summary.total_objects | numeric | | 1 |
 summary.total_objects_successful | numeric | | 1 |
 
@@ -101,17 +124,18 @@ PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 
 DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
 --------- | ---- | -------- | --------------
-action_result.status | string | | success failed |
-action_result.parameter.end_time | string | | 2001-12-12T11:00 |
-action_result.parameter.filter_by | string | | ip_address |
-action_result.parameter.filter_value | string | | Test Policy |
-action_result.parameter.limit | numeric | | 11 |
-action_result.parameter.offset | numeric | | 0 |
-action_result.parameter.order_by | string | | bulk_mail |
-action_result.parameter.order_dir | string | | asc |
-action_result.parameter.report_title | string | `ciscoesa report title` | DLP Outgoing Policy |
-action_result.parameter.start_time | string | | 2001-11-12T11:00 |
-action_result.parameter.starts_with | boolean | | Test |
+action_result.status | string | | success failure |
+action_result.message | string | | |
+action_result.parameter.report_title | string | `ciscoesa report title` | |
+action_result.parameter.filter_by | string | | |
+action_result.parameter.filter_value | string | | |
+action_result.parameter.starts_with | boolean | | |
+action_result.parameter.start_time | string | | |
+action_result.parameter.end_time | string | | |
+action_result.parameter.limit | numeric | | |
+action_result.parameter.offset | numeric | | |
+action_result.parameter.order_by | string | | |
+action_result.parameter.order_dir | string | | |
 action_result.data.\*.data.blocked_dmarc.resultSet.\*.key | string | | unknown domain |
 action_result.data.\*.data.blocked_dmarc.resultSet.\*.value | numeric | | 0 |
 action_result.data.\*.data.blocked_invalid_recipient.resultSet.\*.key | string | | unknown domain |
@@ -147,12 +171,8 @@ action_result.data.\*.data.resultSet.blocked_invalid_recipient.\*.key | string |
 action_result.data.\*.data.resultSet.blocked_invalid_recipient.\*.recipient | string | | 10.1.16.99 |
 action_result.data.\*.data.resultSet.blocked_invalid_recipient.\*.value | numeric | | 0 |
 action_result.data.\*.data.resultSet.blocked_reputation.\*.key | string | | unknown domain |
-action_result.data.\*.data.resultSet.blocked_reputation.\*.key | string | | unknown domain |
-action_result.data.\*.data.resultSet.blocked_reputation.\*.key | string | | unknown domain |
 action_result.data.\*.data.resultSet.blocked_reputation.\*.recipient | string | | 10.1.16.99 |
-action_result.data.\*.data.resultSet.blocked_reputation.\*.value | numeric | | 42 |
-action_result.data.\*.data.resultSet.blocked_reputation.\*.value | numeric | | 24 |
-action_result.data.\*.data.resultSet.blocked_reputation.\*.value | numeric | | 0 |
+action_result.data.\*.data.resultSet.blocked_reputation.\*.value | numeric | | 42 24 0 |
 action_result.data.\*.data.resultSet.blocked_sdr.\*.count.key | string | | unknown domain |
 action_result.data.\*.data.resultSet.blocked_sdr.\*.count.value | numeric | | 0 |
 action_result.data.\*.data.resultSet.blocked_sdr.\*.key | string | | unknown domain |
@@ -178,7 +198,6 @@ action_result.data.\*.data.resultSet.detected_amp.\*.count.value | numeric | | 0
 action_result.data.\*.data.resultSet.detected_amp.\*.key | string | | unknown domain |
 action_result.data.\*.data.resultSet.detected_amp.\*.recipient | string | | 10.1.16.99 |
 action_result.data.\*.data.resultSet.detected_amp.\*.value | numeric | | 0 |
-action_result.data.\*.data.resultSet.detected_spam.\* | string | | |
 action_result.data.\*.data.resultSet.detected_spam.\* | string | | |
 action_result.data.\*.data.resultSet.detected_spam.\*.count.key | string | | unknown domain |
 action_result.data.\*.data.resultSet.detected_spam.\*.count.value | numeric | | 0 |
@@ -278,7 +297,6 @@ action_result.data.\*.data.resultSet.sbrs_score.\*.key | string | | unknown doma
 action_result.data.\*.data.resultSet.sbrs_score.\*.recipient | string | | 10.1.16.99 |
 action_result.data.\*.data.resultSet.sbrs_score.\*.value | numeric | | 0 |
 action_result.data.\*.data.resultSet.social_mail.\* | string | | |
-action_result.data.\*.data.resultSet.social_mail.\* | string | | |
 action_result.data.\*.data.resultSet.social_mail.\*.count.key | string | | unknown domain |
 action_result.data.\*.data.resultSet.social_mail.\*.count.value | numeric | | 0 |
 action_result.data.\*.data.resultSet.social_mail.\*.key | string | | unknown domain |
@@ -342,10 +360,8 @@ action_result.data.\*.mail_incoming_domain_detail.data.total_threat_recipients.\
 action_result.data.\*.mail_incoming_domain_detail.uri | string | | /api/v1.0/stats/mail_incoming_domain_detail?duration=2021-07-30T12%3A00%2B00%3A00%2F2022-04-05T12%3A00%2B00%3A00&max=10 |
 action_result.data.\*.mail_users_detail.uri | string | | /api/v1.0/stats/mail_users_detail?duration=2021-07-31T10%3A00%2B00%3A00%2F2022-04-06T10%3A00%2B00%3A00&max=10 |
 action_result.data.\*.meta.totalCount | numeric | | -1 |
-action_result.summary | string | | |
-action_result.message | string | | Report queried successfully |
-summary.total_objects | numeric | | 12 |
-summary.total_objects_successful | numeric | | 34 |
+summary.total_objects | numeric | | 1 |
+summary.total_objects_successful | numeric | | 1 |
 
 ## action: 'list dictionary items'
 
@@ -365,13 +381,13 @@ PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 
 DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
 --------- | ---- | -------- | --------------
-action_result.status | string | | success failed |
-action_result.parameter.cluster_mode | boolean | | True False |
-action_result.parameter.name | string | `ciscoesa dictionary name` | Mail_To |
+action_result.status | string | | success failure |
+action_result.message | string | | |
+action_result.parameter.name | string | `ciscoesa dictionary name` | |
+action_result.parameter.cluster_mode | boolean | | |
 action_result.data.\*.value | string | `ciscoesa item value` | test@user.com |
 action_result.data.\*.weight | string | | 1 |
 action_result.summary.total_items | numeric | | 36 |
-action_result.message | string | | Successfully listed all entries of dictionary |
 summary.total_objects | numeric | | 1 |
 summary.total_objects_successful | numeric | | 1 |
 
@@ -390,21 +406,21 @@ PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 --------- | -------- | ----------- | ---- | --------
 **name** | required | Name of dictionary to add an item to | string | `ciscoesa dictionary name` |
 **value** | required | Value of entry to add to dictionary | string | `ciscoesa item value` |
-**commit_message** | required | Commit message to add the item to the dictionary on the server at the end of this action | string | |
+**commit_message** | optional | Commit message to add the item to the dictionary on the server at the end of this action (required when the dictionary transport is SSH, not used with the REST API) | string | |
 **cluster_mode** | optional | Enable machine mode as cluster on ESA | boolean | |
 
 #### Action Output
 
 DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
 --------- | ---- | -------- | --------------
-action_result.status | string | | success failed |
-action_result.parameter.cluster_mode | boolean | | True False |
-action_result.parameter.commit_message | string | | This is a test message |
-action_result.parameter.name | string | `ciscoesa dictionary name` | test_dict |
-action_result.parameter.value | string | `ciscoesa item value` | test_value |
+action_result.status | string | | success failure |
+action_result.message | string | | |
+action_result.parameter.name | string | `ciscoesa dictionary name` | |
+action_result.parameter.value | string | `ciscoesa item value` | |
+action_result.parameter.commit_message | string | | |
+action_result.parameter.cluster_mode | boolean | | |
 action_result.data.\*.message | string | | Successfully added entry to dictionary |
 action_result.summary.status | string | | Successfully added entry to dictionary |
-action_result.message | string | | Successfully added entry to dictionary |
 summary.total_objects | numeric | | 1 |
 summary.total_objects_successful | numeric | | 1 |
 
@@ -423,21 +439,60 @@ PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
 --------- | -------- | ----------- | ---- | --------
 **name** | required | Name of dictionary to remove an item from | string | `ciscoesa dictionary name` |
 **value** | required | Value of entry to remove from dictionary | string | `ciscoesa item value` |
-**commit_message** | required | Commit message to remove the item from the dictionary on the server at the end of this action | string | |
+**commit_message** | optional | Commit message to remove the item from the dictionary on the server at the end of this action (required when the dictionary transport is SSH, not used with the REST API) | string | |
 **cluster_mode** | optional | Enable machine mode as cluster on ESA | boolean | |
 
 #### Action Output
 
 DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
 --------- | ---- | -------- | --------------
-action_result.status | string | | success failed |
-action_result.parameter.cluster_mode | boolean | | True False |
-action_result.parameter.commit_message | string | | This is a test message |
-action_result.parameter.name | string | `ciscoesa dictionary name` | test_dict |
-action_result.parameter.value | string | `ciscoesa item value` | test_value |
-action_result.data.\*.message | string | | Successfully removed entry from dictionary |
-action_result.summary.status | string | | Successfully removed entry from dictionary |
-action_result.message | string | | Successfully removed entry from dictionary |
+action_result.status | string | | success failure |
+action_result.message | string | | |
+action_result.parameter.name | string | `ciscoesa dictionary name` | |
+action_result.parameter.value | string | `ciscoesa item value` | |
+action_result.parameter.commit_message | string | | |
+action_result.parameter.cluster_mode | boolean | | |
+action_result.data.\*.message | string | | Successfully added entry to dictionary |
+action_result.summary.status | string | | Successfully added entry to dictionary |
+summary.total_objects | numeric | | 1 |
+summary.total_objects_successful | numeric | | 1 |
+
+## action: 'make request'
+
+Call an AsyncOS REST API endpoint with the asset's login. The action completes for any HTTP status; check the status code in the summary or the status_code output.
+
+Type: **generic** <br>
+Read only: **False**
+
+'make request' action for the app. Used to handle arbitrary HTTP requests with the app's asset
+
+#### Action Parameters
+
+PARAMETER | REQUIRED | DESCRIPTION | TYPE | CONTAINS
+--------- | -------- | ----------- | ---- | --------
+**http_method** | required | The HTTP method to use for the request. | string | |
+**endpoint** | required | AsyncOS REST API path, added to the asset's URL. Examples: '/esa/api/v2.0/health', '/esa/api/v2.0/config/dictionaries?device_type=esa'. | string | |
+**headers** | optional | The headers to send with the request (JSON object). An example is {'Content-Type': 'application/json'} | string | |
+**query_parameters** | optional | Parameters to append to the URL (JSON object or query string). An example is ?key=value&key2=value2 | string | |
+**body** | optional | The body to send with the request (JSON object). An example is {'key': 'value', 'key2': 'value2'} | string | |
+**timeout** | optional | The timeout for the request in seconds. | numeric | |
+**verify_ssl** | optional | Not used: the asset's 'Verify server certificate' setting decides whether the certificate is checked. | boolean | |
+
+#### Action Output
+
+DATA PATH | TYPE | CONTAINS | EXAMPLE VALUES
+--------- | ---- | -------- | --------------
+action_result.status | string | | success failure |
+action_result.message | string | | |
+action_result.parameter.http_method | string | | |
+action_result.parameter.endpoint | string | | |
+action_result.parameter.headers | string | | |
+action_result.parameter.query_parameters | string | | |
+action_result.parameter.body | string | | |
+action_result.parameter.timeout | numeric | | |
+action_result.parameter.verify_ssl | boolean | | |
+action_result.data.\*.status_code | numeric | | 200 404 500 |
+action_result.data.\*.response_body | string | | {"key": "value"} |
 summary.total_objects | numeric | | 1 |
 summary.total_objects_successful | numeric | | 1 |
 
