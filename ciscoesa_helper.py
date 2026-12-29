@@ -23,7 +23,6 @@ from bs4 import UnicodeDammit
 
 import ciscoesa_consts as consts
 
-
 os.sys.path.insert(0, "{}/paramikossh".format(os.path.dirname(os.path.abspath(__file__))))  # noqa
 
 try:

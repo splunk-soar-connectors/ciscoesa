@@ -29,7 +29,6 @@ from phantom.base_connector import BaseConnector
 import ciscoesa_consts as consts
 import ciscoesa_helper
 
-
 # Dictionary that maps each error code with its corresponding message
 ERROR_RESPONSE_DICT = {
     consts.CISCOESA_REST_RESP_BAD_REQUEST: consts.CISCOESA_REST_RESP_BAD_REQUEST_MESSAGE,
