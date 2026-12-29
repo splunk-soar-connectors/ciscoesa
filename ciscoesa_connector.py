@@ -160,19 +160,28 @@ class CiscoesaConnector(BaseConnector):
         if parameter is not None:
             try:
                 if not float(parameter).is_integer():
-                    action_result.set_status(phantom.APP_ERROR, consts.CISCOESA_VALIDATE_INTEGER_MESSAGE.format(key=key))
+                    action_result.set_status(
+                        phantom.APP_ERROR, consts.CISCOESA_VALIDATE_INTEGER_MESSAGE.format(key=key)
+                    )
                     return None
                 parameter = int(parameter)
 
             except Exception:
-                action_result.set_status(phantom.APP_ERROR, consts.CISCOESA_VALIDATE_INTEGER_MESSAGE.format(key=key))
+                action_result.set_status(
+                    phantom.APP_ERROR, consts.CISCOESA_VALIDATE_INTEGER_MESSAGE.format(key=key)
+                )
                 return None
 
             if parameter < 0:
-                action_result.set_status(phantom.APP_ERROR, f"Please provide a valid non-negative integer value in the {key} parameter")
+                action_result.set_status(
+                    phantom.APP_ERROR,
+                    f"Please provide a valid non-negative integer value in the {key} parameter",
+                )
                 return None
             if not allow_zero and parameter == 0:
-                action_result.set_status(phantom.APP_ERROR, f"Please provide non-zero positive integer in {key}")
+                action_result.set_status(
+                    phantom.APP_ERROR, f"Please provide non-zero positive integer in {key}"
+                )
                 return None
 
         return parameter
@@ -191,24 +200,34 @@ class CiscoesaConnector(BaseConnector):
         # If given datetime not in expected format
         if len(date_time) <= 1:
             self.error_print(consts.CISCOESA_DATE_TIME_FORMAT_ERROR)
-            return action_result.set_status(phantom.APP_ERROR, consts.CISCOESA_DATE_TIME_FORMAT_ERROR), None
+            return action_result.set_status(
+                phantom.APP_ERROR, consts.CISCOESA_DATE_TIME_FORMAT_ERROR
+            ), None
 
         if len(date_time[1].split(":")) != 2:
             self.error_print(consts.CISCOESA_DATE_TIME_FORMAT_ERROR)
-            return action_result.set_status(phantom.APP_ERROR, consts.CISCOESA_DATE_TIME_FORMAT_ERROR), None
+            return action_result.set_status(
+                phantom.APP_ERROR, consts.CISCOESA_DATE_TIME_FORMAT_ERROR
+            ), None
 
         date = date_time[0].split("-")
         hour = date_time[1].split(":")[0]
 
         if len(date) != 3:
             self.error_print(consts.CISCOESA_DATE_TIME_FORMAT_ERROR)
-            return action_result.set_status(phantom.APP_ERROR, consts.CISCOESA_DATE_TIME_FORMAT_ERROR), None
+            return action_result.set_status(
+                phantom.APP_ERROR, consts.CISCOESA_DATE_TIME_FORMAT_ERROR
+            ), None
 
         try:
-            parsed_date_time = datetime.datetime(year=int(date[0]), month=int(date[1]), day=int(date[2]), hour=int(hour))
+            parsed_date_time = datetime.datetime(
+                year=int(date[0]), month=int(date[1]), day=int(date[2]), hour=int(hour)
+            )
         except Exception:
             self.error_print(consts.CISCOESA_DATE_TIME_VALIDATION_ERROR)
-            return action_result.set_status(phantom.APP_ERROR, consts.CISCOESA_DATE_TIME_VALIDATION_ERROR), None
+            return action_result.set_status(
+                phantom.APP_ERROR, consts.CISCOESA_DATE_TIME_VALIDATION_ERROR
+            ), None
 
         return phantom.APP_SUCCESS, parsed_date_time
 
@@ -231,10 +250,14 @@ class CiscoesaConnector(BaseConnector):
 
         except AttributeError:
             self.error_print(consts.CISCOESA_ERROR_API_UNSUPPORTED_METHOD.format(method=method))
-            return action_result.set_status(phantom.APP_ERROR, consts.CISCOESA_ERROR_API_UNSUPPORTED_METHOD), response_data
+            return action_result.set_status(
+                phantom.APP_ERROR, consts.CISCOESA_ERROR_API_UNSUPPORTED_METHOD
+            ), response_data
 
         except Exception as e:
-            return action_result.set_status(phantom.APP_ERROR, consts.CISCOESA_EXCEPTION_OCCURRED, e), response_data
+            return action_result.set_status(
+                phantom.APP_ERROR, consts.CISCOESA_EXCEPTION_OCCURRED, e
+            ), response_data
 
         auth_string = f"{self._username}:{self._password}"
 
@@ -252,7 +275,9 @@ class CiscoesaConnector(BaseConnector):
             )
         except Exception as e:
             self.error_print(consts.CISCOESA_ERROR_SERVER_CONNECTIVITY, e)
-            return action_result.set_status(phantom.APP_ERROR, consts.CISCOESA_ERROR_SERVER_CONNECTIVITY, e), response_data
+            return action_result.set_status(
+                phantom.APP_ERROR, consts.CISCOESA_ERROR_SERVER_CONNECTIVITY, e
+            ), response_data
 
         # Try parsing the json
         try:
@@ -275,18 +300,28 @@ class CiscoesaConnector(BaseConnector):
             if isinstance(response_data, dict):
                 message = response_data.get("error", {}).get("message", message)
 
-            self.error_print(consts.CISCOESA_ERROR_FROM_SERVER.format(status=response.status_code, detail=message))
+            self.error_print(
+                consts.CISCOESA_ERROR_FROM_SERVER.format(
+                    status=response.status_code, detail=message
+                )
+            )
             return action_result.set_status(
-                phantom.APP_ERROR, consts.CISCOESA_ERROR_FROM_SERVER, status=response.status_code, detail=message
+                phantom.APP_ERROR,
+                consts.CISCOESA_ERROR_FROM_SERVER,
+                status=response.status_code,
+                detail=message,
             ), response_data
 
         # In case of success scenario
         if response.status_code == consts.CISCOESA_REST_RESP_SUCCESS:
             # If response obtained is not in object format
             if not isinstance(response_data, dict):
-                self.error_print(consts.CISCOESA_UNEXPECTED_RESPONSE.format(report_name=response_data))
+                self.error_print(
+                    consts.CISCOESA_UNEXPECTED_RESPONSE.format(report_name=response_data)
+                )
                 return action_result.set_status(
-                    phantom.APP_ERROR, consts.CISCOESA_UNEXPECTED_RESPONSE.format(report_name=response_data)
+                    phantom.APP_ERROR,
+                    consts.CISCOESA_UNEXPECTED_RESPONSE.format(report_name=response_data),
                 ), response_data
 
             return phantom.APP_SUCCESS, response_data
@@ -297,10 +332,15 @@ class CiscoesaConnector(BaseConnector):
         if isinstance(response_data, dict):
             message = response_data.get("error", {}).get("message", message)
 
-        self.error_print(consts.CISCOESA_ERROR_FROM_SERVER.format(status=response.status_code, detail=message))
+        self.error_print(
+            consts.CISCOESA_ERROR_FROM_SERVER.format(status=response.status_code, detail=message)
+        )
 
         return action_result.set_status(
-            phantom.APP_ERROR, consts.CISCOESA_ERROR_FROM_SERVER, status=response.status_code, detail=message
+            phantom.APP_ERROR,
+            consts.CISCOESA_ERROR_FROM_SERVER,
+            status=response.status_code,
+            detail=message,
         ), response_data
 
     def _decode_url(self, param):
@@ -356,7 +396,9 @@ class CiscoesaConnector(BaseConnector):
         filter_by = param.get(consts.CISCOESA_GET_REPORT_JSON_FILTER_BY)
         filter_value = param.get(consts.CISCOESA_GET_REPORT_JSON_FILTER_VALUE)
         limit = self._validate_integers(
-            action_result, param.get(consts.CISCOESA_GET_REPORT_JSON_LIMIT, consts.CISCOESA_DEFAULT_LIMIT), consts.CISCOESA_GET_REPORT_JSON_LIMIT
+            action_result,
+            param.get(consts.CISCOESA_GET_REPORT_JSON_LIMIT, consts.CISCOESA_DEFAULT_LIMIT),
+            consts.CISCOESA_GET_REPORT_JSON_LIMIT,
         )
         if limit is None:
             return action_result.get_status()
@@ -377,9 +419,9 @@ class CiscoesaConnector(BaseConnector):
 
         # If both start_time and end_time is not given, then by default, API will query report for last 250 days
         if not start_time and not end_time:
-            start_time = (datetime.datetime.now() - datetime.timedelta(days=consts.CISCOESA_DEFAULT_SPAN_DAYS)).strftime(
-                consts.CISCOESA_INPUT_TIME_FORMAT
-            )
+            start_time = (
+                datetime.datetime.now() - datetime.timedelta(days=consts.CISCOESA_DEFAULT_SPAN_DAYS)
+            ).strftime(consts.CISCOESA_INPUT_TIME_FORMAT)
 
             end_time = datetime.datetime.now().strftime(consts.CISCOESA_INPUT_TIME_FORMAT)
 
@@ -387,9 +429,9 @@ class CiscoesaConnector(BaseConnector):
         elif not end_time:
             try:
                 # end_time will be calculated equivalent to given start_time
-                end_time = datetime.datetime.strptime(start_time, consts.CISCOESA_INPUT_TIME_FORMAT) + datetime.timedelta(
-                    days=consts.CISCOESA_DEFAULT_SPAN_DAYS
-                )
+                end_time = datetime.datetime.strptime(
+                    start_time, consts.CISCOESA_INPUT_TIME_FORMAT
+                ) + datetime.timedelta(days=consts.CISCOESA_DEFAULT_SPAN_DAYS)
                 # If calculated end_time is a future date, then it will be replaced by current date
                 if (
                     datetime.datetime.strptime(start_time, consts.CISCOESA_INPUT_TIME_FORMAT)
@@ -399,7 +441,9 @@ class CiscoesaConnector(BaseConnector):
                     end_time = datetime.datetime.now()
             except Exception:
                 self.error_print(consts.CISCOESA_DATE_TIME_FORMAT_ERROR)
-                return action_result.set_status(phantom.APP_ERROR, consts.CISCOESA_DATE_TIME_FORMAT_ERROR)
+                return action_result.set_status(
+                    phantom.APP_ERROR, consts.CISCOESA_DATE_TIME_FORMAT_ERROR
+                )
 
             # Converting date in string format
             end_time = end_time.strftime(consts.CISCOESA_INPUT_TIME_FORMAT)
@@ -413,7 +457,9 @@ class CiscoesaConnector(BaseConnector):
                 start_time = (temp_time1 - temp_time2).strftime(consts.CISCOESA_INPUT_TIME_FORMAT)
             except Exception:
                 self.error_print(consts.CISCOESA_DATE_TIME_FORMAT_ERROR)
-                return action_result.set_status(phantom.APP_ERROR, consts.CISCOESA_DATE_TIME_FORMAT_ERROR)
+                return action_result.set_status(
+                    phantom.APP_ERROR, consts.CISCOESA_DATE_TIME_FORMAT_ERROR
+                )
 
         # Validating start_time
         validate_status, parsed_start_time = self._validate_date_time(start_time, action_result)
@@ -428,7 +474,9 @@ class CiscoesaConnector(BaseConnector):
         # Comparing start time and end time
         if parsed_start_time >= parsed_end_time:
             self.error_print(consts.CISCOESA_START_TIME_GREATER_THEN_END_TIME)
-            return action_result.set_status(phantom.APP_ERROR, consts.CISCOESA_START_TIME_GREATER_THEN_END_TIME)
+            return action_result.set_status(
+                phantom.APP_ERROR, consts.CISCOESA_START_TIME_GREATER_THEN_END_TIME
+            )
 
         # if starts_with parameter is not set, then IP and email must be validated
         # Search value should be validated to be either an IP address or an email, if report title is
@@ -441,9 +489,14 @@ class CiscoesaConnector(BaseConnector):
                     consts.CISCOESA_MAIL_OUTGOING_SENDERS_IP_HOSTNAME_DETAILS_REPORT_TITLE,
                 ]
                 and not _is_ip(filter_value)
-            ) or (report_title == consts.CISCOESA_MAIL_USER_DETAILS_REPORT_TITLE and not phantom.is_email(filter_value)):
+            ) or (
+                report_title == consts.CISCOESA_MAIL_USER_DETAILS_REPORT_TITLE
+                and not phantom.is_email(filter_value)
+            ):
                 self.error_print(consts.CISCOESA_SEARCH_VALUE_VALIDATION_FAIL)
-                return action_result.set_status(phantom.APP_ERROR, consts.CISCOESA_SEARCH_VALUE_VALIDATION_FAIL)
+                return action_result.set_status(
+                    phantom.APP_ERROR, consts.CISCOESA_SEARCH_VALUE_VALIDATION_FAIL
+                )
 
         # Report will be queried for last given duration period
         # Time zone that will be considered for calculating time and date will be GMT having 00:00 offset from UTC
@@ -452,7 +505,9 @@ class CiscoesaConnector(BaseConnector):
             start_time = parsed_start_time.strftime(consts.CISCOESA_API_TIME_FORMAT)
             end_time = parsed_end_time.strftime(consts.CISCOESA_API_TIME_FORMAT)
         except Exception as error:
-            return action_result.set_status(phantom.APP_ERROR, self._get_error_message_from_exception(error))
+            return action_result.set_status(
+                phantom.APP_ERROR, self._get_error_message_from_exception(error)
+            )
 
         api_params[consts.CISCOESA_GET_REPORT_PARAM_START_DATE] = start_time
         api_params[consts.CISCOESA_GET_REPORT_PARAM_END_DATE] = end_time
@@ -479,10 +534,14 @@ class CiscoesaConnector(BaseConnector):
             api_params[consts.CISCOESA_GET_REPORT_JSON_ORDER_DIR_KEY] = order_dir
 
         report_endpoint = consts.CISCOESA_GET_REPORT_ENDPOINT.format(report_name=report_name)
-        self.send_progress(consts.CISCOESA_GET_REPORT_INTERMEDIATE_MESSAGE.format(report_title=report_title))
+        self.send_progress(
+            consts.CISCOESA_GET_REPORT_INTERMEDIATE_MESSAGE.format(report_title=report_title)
+        )
 
         # Making REST call to get report data
-        response_status, report_data = self._make_rest_call(report_endpoint, action_result, params=api_params)
+        response_status, report_data = self._make_rest_call(
+            report_endpoint, action_result, params=api_params
+        )
 
         # Something went wrong while querying a report
         if phantom.is_fail(response_status):
@@ -490,7 +549,9 @@ class CiscoesaConnector(BaseConnector):
             return action_result.get_status()
         action_result.add_data(report_data)
 
-        return action_result.set_status(phantom.APP_SUCCESS, consts.CISCOESA_REPORTS_QUERIED_SUCCESS_MESSAGE)
+        return action_result.set_status(
+            phantom.APP_SUCCESS, consts.CISCOESA_REPORTS_QUERIED_SUCCESS_MESSAGE
+        )
 
     def _test_asset_connectivity(self, param):
         """This function tests the connectivity of an asset with given credentials.
@@ -505,7 +566,9 @@ class CiscoesaConnector(BaseConnector):
         self.save_progress(f"Configured URL: {self._url}")
 
         ret_value, response = self._make_rest_call(
-            endpoint=consts.CISCOESA_TEST_CONNECTIVITY_ENDPOINT, action_result=action_result, timeout=consts.CISCOESA_REQUEST_TIMEOUT
+            endpoint=consts.CISCOESA_TEST_CONNECTIVITY_ENDPOINT,
+            action_result=action_result,
+            timeout=consts.CISCOESA_REQUEST_TIMEOUT,
         )
 
         if phantom.is_fail(ret_value):
@@ -513,7 +576,9 @@ class CiscoesaConnector(BaseConnector):
             self.set_status(phantom.APP_ERROR, consts.CISCOESA_TEST_CONNECTIVITY_FAIL)
             return action_result.get_status()
 
-        self.set_status_save_progress(phantom.APP_SUCCESS, consts.CISCOESA_TEST_CONNECTIVITY_SUCCESS)
+        self.set_status_save_progress(
+            phantom.APP_SUCCESS, consts.CISCOESA_TEST_CONNECTIVITY_SUCCESS
+        )
 
         return action_result.get_status()
 
@@ -528,10 +593,15 @@ class CiscoesaConnector(BaseConnector):
 
         self.save_progress(f"Using ESA Helper to list dictionary entries for: {dictionary_name}")
         # use helper to execute commands on ESA
-        success, output, exit_status = self._esa_helper.list_dictionary_items(dictionary_name, cluster_mode)
+        success, output, exit_status = self._esa_helper.list_dictionary_items(
+            dictionary_name, cluster_mode
+        )
         if not success:
             return action_result.set_status(
-                phantom.APP_ERROR, consts.CISCOESA_LIST_DICTIONARY_ERROR_MESSAGE.format(dictionary_name=dictionary_name, error=output)
+                phantom.APP_ERROR,
+                consts.CISCOESA_LIST_DICTIONARY_ERROR_MESSAGE.format(
+                    dictionary_name=dictionary_name, error=output
+                ),
             )
         self.save_progress(f"Fetched dictionary entries for: {dictionary_name}")
         dictionary_items = output.splitlines()
@@ -565,17 +635,26 @@ class CiscoesaConnector(BaseConnector):
 
         self.save_progress(f"Using ESA Helper to add dictionary entries for: {dictionary_name}")
         # use helper to execute commands on ESA
-        success, output, exit_status = self._esa_helper.add_dictionary_item(dictionary_name, entry_value, commit_message, cluster_mode)
-        if not success or (output and consts.CISCOESA_MODIFY_DICTIONARY_INVALID_ESCAPE_CHAR in output):
+        success, output, exit_status = self._esa_helper.add_dictionary_item(
+            dictionary_name, entry_value, commit_message, cluster_mode
+        )
+        if not success or (
+            output and consts.CISCOESA_MODIFY_DICTIONARY_INVALID_ESCAPE_CHAR in output
+        ):
             return action_result.set_status(
-                phantom.APP_ERROR, consts.CISCOESA_ADD_DICTIONARY_ERROR_MESSAGE.format(dictionary_name=dictionary_name, error=output)
+                phantom.APP_ERROR,
+                consts.CISCOESA_ADD_DICTIONARY_ERROR_MESSAGE.format(
+                    dictionary_name=dictionary_name, error=output
+                ),
             )
         self.save_progress(f"Added entry to dictionary: {dictionary_name}")
         if output:
             action_result.add_data({"message": output})
             return action_result.set_status(phantom.APP_ERROR, output)
         else:
-            return action_result.set_status(phantom.APP_SUCCESS, consts.CISCOESA_ADD_DICTIONARY_SUCCESS_MESSAGE)
+            return action_result.set_status(
+                phantom.APP_SUCCESS, consts.CISCOESA_ADD_DICTIONARY_SUCCESS_MESSAGE
+            )
 
     def _handle_remove_dictionary_item(self, param):
         """Function to remove an entry from an ESA dictionary.
@@ -590,17 +669,26 @@ class CiscoesaConnector(BaseConnector):
 
         self.save_progress(f"Using ESA Helper to remove dictionary entries for: {dictionary_name}")
         # use helper to execute commands on ESA
-        success, output, exit_status = self._esa_helper.remove_dictionary_item(dictionary_name, entry_value, commit_message, cluster_mode)
-        if not success or (output and consts.CISCOESA_MODIFY_DICTIONARY_INVALID_ESCAPE_CHAR in output):
+        success, output, exit_status = self._esa_helper.remove_dictionary_item(
+            dictionary_name, entry_value, commit_message, cluster_mode
+        )
+        if not success or (
+            output and consts.CISCOESA_MODIFY_DICTIONARY_INVALID_ESCAPE_CHAR in output
+        ):
             return action_result.set_status(
-                phantom.APP_ERROR, consts.CISCOESA_REMOVE_DICTIONARY_ERROR_MESSAGE.format(dictionary_name=dictionary_name, error=output)
+                phantom.APP_ERROR,
+                consts.CISCOESA_REMOVE_DICTIONARY_ERROR_MESSAGE.format(
+                    dictionary_name=dictionary_name, error=output
+                ),
             )
         self.save_progress(f"Removed entry from dictionary: {dictionary_name}")
         if output:
             action_result.add_data({"message": output})
             return action_result.set_status(phantom.APP_ERROR, output)
         else:
-            return action_result.set_status(phantom.APP_SUCCESS, consts.CISCOESA_REMOVE_DICTIONARY_SUCCESS_MESSAGE)
+            return action_result.set_status(
+                phantom.APP_SUCCESS, consts.CISCOESA_REMOVE_DICTIONARY_SUCCESS_MESSAGE
+            )
 
     def handle_action(self, param):
         """This function gets current action identifier and calls member function of its own to handle the action.

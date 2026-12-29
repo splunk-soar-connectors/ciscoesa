@@ -49,7 +49,9 @@ CISCOESA_REST_RESP_BAD_GATEWAY_MESSAGE = "Bad gateway"
 CISCOESA_ERROR_API_UNSUPPORTED_METHOD = "Unsupported method {method}"
 CISCOESA_EXCEPTION_OCCURRED = "Exception occurred"
 CISCOESA_ERROR_SERVER_CONNECTIVITY = "Connection failed"
-CISCOESA_ERROR_JSON_PARSE = "Unable to parse the response into a dictionary. Response text - {raw_text}"
+CISCOESA_ERROR_JSON_PARSE = (
+    "Unable to parse the response into a dictionary. Response text - {raw_text}"
+)
 CISCOESA_ERROR_FROM_SERVER = "API failed. Status code: {status}. Detail: {detail}"
 CISCOESA_REST_RESP_OTHER_ERROR_MESSAGE = "Error returned"
 CISCOESA_CONNECTIVITY_TEST_MESSAGE = "Querying endpoint to verify the credentials provided"
@@ -117,14 +119,22 @@ CISCOESA_GET_REPORT_ERROR = "Error occurred while getting data for report: {repo
 CISCOESA_GET_REPORT_INTERMEDIATE_MESSAGE = "Querying report '{report_title}'"
 CISCOESA_GET_REPORT_PARSE_ERROR = "Error occurred while parsing report data: {error}"
 CISCOESA_LIST_DICTIONARY_SUCCESS_MESSAGE = "Successfully listed all entries of dictionary"
-CISCOESA_LIST_DICTIONARY_ERROR_MESSAGE = 'Error occurred while attempting to list dictionary "{dictionary_name}": {error}'
+CISCOESA_LIST_DICTIONARY_ERROR_MESSAGE = (
+    'Error occurred while attempting to list dictionary "{dictionary_name}": {error}'
+)
 CISCOESA_ADD_DICTIONARY_SUCCESS_MESSAGE = "Successfully added entry to dictionary"
-CISCOESA_ADD_DICTIONARY_ERROR_MESSAGE = 'Error occurred while attempting to add dictionary entry to "{dictionary_name}": {error}'
+CISCOESA_ADD_DICTIONARY_ERROR_MESSAGE = (
+    'Error occurred while attempting to add dictionary entry to "{dictionary_name}": {error}'
+)
 CISCOESA_REMOVE_DICTIONARY_SUCCESS_MESSAGE = "Successfully removed entry from dictionary"
-CISCOESA_REMOVE_DICTIONARY_ERROR_MESSAGE = 'Error occurred while attempting to remove dictionary entry from "{dictionary_name}": {error}'
+CISCOESA_REMOVE_DICTIONARY_ERROR_MESSAGE = (
+    'Error occurred while attempting to remove dictionary entry from "{dictionary_name}": {error}'
+)
 CISCOESA_MODIFY_DICTIONARY_INVALID_ESCAPE_CHAR = "Command contained invalid escape character:"
 CISCOESA_VALIDATE_INTEGER_MESSAGE = "Please provide a valid integer value in the {key} parameter"
-CISCOESA_ERROR_MESSAGE = "Unknown error occurred. Please check the asset configuration and|or action parameters"
+CISCOESA_ERROR_MESSAGE = (
+    "Unknown error occurred. Please check the asset configuration and|or action parameters"
+)
 CISCOESA_ERROR_CODE_MESSAGE = "Error code unavailable"
 CISCOESA_ERROR_MESSAGE_FORMAT = "Error code: {}. Error message: {}"
 CISCOESA_REPORT_TITLE = [
@@ -145,4 +155,8 @@ CISCOESA_ORDER_DIR = ["asc", "desc"]
 CISCOESA_ORDER_DIR_ERROR = "Please provide valid value for 'order dir' parameter"
 CISCOESA_PRESS_KEY_MESSAGE = "-Press Any Key For More-"
 CISCOESA_OUTPUT_SIZE = 8192
-CISCOESA_INVALID_DICTIONARY_MESSAGE = ["does not exist", "Invalid arguments", "missing feature key: clustermode"]
+CISCOESA_INVALID_DICTIONARY_MESSAGE = [
+    "does not exist",
+    "Invalid arguments",
+    "missing feature key: clustermode",
+]

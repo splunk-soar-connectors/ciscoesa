@@ -34,13 +34,17 @@ except Exception:
 ENABLE_CLUSTERMODE_COMMAND_STR = "clustermode cluster;"
 LIST_DICTIONARY_COMMAND_STR = "dictionaryconfig print {dictionary_name};"
 ADD_DICTIONARY_ENTRY_COMMAND_STR = 'dictionaryconfig edit {dictionary_name} new "{entry_value}";'
-REMOVE_DICTIONARY_ENTRY_COMMAND_STR = 'dictionaryconfig edit {dictionary_name} delete "{entry_value}";'
+REMOVE_DICTIONARY_ENTRY_COMMAND_STR = (
+    'dictionaryconfig edit {dictionary_name} delete "{entry_value}";'
+)
 MODIFY_DICTIONARY_COMMIT_COMMAND_STR = 'commit "{commit_message}";'
 DICTIONARY_NAME_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 
 def _escape_commit_message(commit_message):
-    if not isinstance(commit_message, str) or any(character in commit_message for character in ";\r\n"):
+    if not isinstance(commit_message, str) or any(
+        character in commit_message for character in ";\r\n"
+    ):
         raise ValueError("Commit messages cannot contain semicolons or newlines")
     return commit_message.replace("\\", "\\\\").replace('"', '\\"')
 
@@ -67,17 +71,32 @@ class CiscoEsaHelper:
             return False, "SSH host public key is required for dictionary actions", None
 
         try:
-            host_key_entry = paramiko.hostkeys.HostKeyEntry.from_line(f"{server} {self._host_key.strip()}")
+            host_key_entry = paramiko.hostkeys.HostKeyEntry.from_line(
+                f"{server} {self._host_key.strip()}"
+            )
             if not host_key_entry or not host_key_entry.key:
                 raise ValueError("Unable to parse SSH host public key")
-            self._ssh_client.get_host_keys().add(server, host_key_entry.key.get_name(), host_key_entry.key)
+            self._ssh_client.get_host_keys().add(
+                server, host_key_entry.key.get_name(), host_key_entry.key
+            )
         except Exception as e:
             return False, f"Invalid SSH host public key: {e!s}", e
 
         try:
-            self._ssh_client.connect(hostname=server, username=user, password=password, allow_agent=False, look_for_keys=True, timeout=30)
+            self._ssh_client.connect(
+                hostname=server,
+                username=user,
+                password=password,
+                allow_agent=False,
+                look_for_keys=True,
+                timeout=30,
+            )
         except Exception as e:
-            return False, "SSH connection failed. Verify the SSH credentials and configured host public key", e
+            return (
+                False,
+                "SSH connection failed. Verify the SSH credentials and configured host public key",
+                e,
+            )
 
         return True, "SSH connection successful", None
 
@@ -97,7 +116,9 @@ class CiscoEsaHelper:
                 ctime = int(time.time())
                 # data is ready to be received on the channel
                 if self._shell_channel.recv_ready():
-                    recv_output = UnicodeDammit(self._shell_channel.recv(consts.CISCOESA_OUTPUT_SIZE)).unicode_markup
+                    recv_output = UnicodeDammit(
+                        self._shell_channel.recv(consts.CISCOESA_OUTPUT_SIZE)
+                    ).unicode_markup
                     if recv_output:
                         output += recv_output
                         # need to send an enter command to get more of the list
@@ -118,7 +139,9 @@ class CiscoEsaHelper:
                         sendpw = False
                 elif timeout and ctime - stime >= timeout:
                     return False, "Error: Timeout", None
-                elif self._shell_channel.exit_status_ready() and not self._shell_channel.recv_ready():
+                elif (
+                    self._shell_channel.exit_status_ready() and not self._shell_channel.recv_ready()
+                ):
                     break
                 time.sleep(1)
         except Exception as e:
@@ -148,8 +171,18 @@ class CiscoEsaHelper:
             success, data, exit_status = self._get_output(timeout)
             output += data
             output = self._clean_stdout(output)
-            if (not success) or (any(message in output for message in consts.CISCOESA_INVALID_DICTIONARY_MESSAGE)) or exit_status:
-                return False, f"Could not send command: {command}\r\nOutput: {output}\r\nExit Status: {exit_status}", exit_status
+            if (
+                (not success)
+                or (
+                    any(message in output for message in consts.CISCOESA_INVALID_DICTIONARY_MESSAGE)
+                )
+                or exit_status
+            ):
+                return (
+                    False,
+                    f"Could not send command: {command}\r\nOutput: {output}\r\nExit Status: {exit_status}",
+                    exit_status,
+                )
         except Exception as e:
             return False, f"Error sending command:{command}\r\nDetails:{e}", exit_status
 
@@ -177,7 +210,11 @@ class CiscoEsaHelper:
 
     def list_dictionary_items(self, dictionary_name, cluster_mode=False):
         if not DICTIONARY_NAME_PATTERN.fullmatch(dictionary_name):
-            return False, "Dictionary names may contain only letters, numbers, dash, dot, and underscore (maximum 128 characters)", None
+            return (
+                False,
+                "Dictionary names may contain only letters, numbers, dash, dot, and underscore (maximum 128 characters)",
+                None,
+            )
 
         cmd = ""
 
@@ -190,7 +227,11 @@ class CiscoEsaHelper:
 
     def add_dictionary_item(self, dictionary_name, entry_value, commit_message, cluster_mode=False):
         if not DICTIONARY_NAME_PATTERN.fullmatch(dictionary_name):
-            return False, "Dictionary names may contain only letters, numbers, dash, dot, and underscore (maximum 128 characters)", None
+            return (
+                False,
+                "Dictionary names may contain only letters, numbers, dash, dot, and underscore (maximum 128 characters)",
+                None,
+            )
 
         try:
             escaped_commit_message = _escape_commit_message(commit_message)
@@ -205,14 +246,22 @@ class CiscoEsaHelper:
         # escape special characters
         escaped_entry = entry_value.replace("\\", "\\\\").replace('"', '\\"')
 
-        cmd += ADD_DICTIONARY_ENTRY_COMMAND_STR.format(dictionary_name=dictionary_name, entry_value=escaped_entry)
+        cmd += ADD_DICTIONARY_ENTRY_COMMAND_STR.format(
+            dictionary_name=dictionary_name, entry_value=escaped_entry
+        )
         cmd += MODIFY_DICTIONARY_COMMIT_COMMAND_STR.format(commit_message=escaped_commit_message)
 
         return self._send_command(cmd)
 
-    def remove_dictionary_item(self, dictionary_name, entry_value, commit_message, cluster_mode=False):
+    def remove_dictionary_item(
+        self, dictionary_name, entry_value, commit_message, cluster_mode=False
+    ):
         if not DICTIONARY_NAME_PATTERN.fullmatch(dictionary_name):
-            return False, "Dictionary names may contain only letters, numbers, dash, dot, and underscore (maximum 128 characters)", None
+            return (
+                False,
+                "Dictionary names may contain only letters, numbers, dash, dot, and underscore (maximum 128 characters)",
+                None,
+            )
 
         try:
             escaped_commit_message = _escape_commit_message(commit_message)
@@ -227,7 +276,9 @@ class CiscoEsaHelper:
         # escape special characters
         escaped_entry = entry_value.replace("\\", "\\\\").replace('"', '\\"')
 
-        cmd += REMOVE_DICTIONARY_ENTRY_COMMAND_STR.format(dictionary_name=dictionary_name, entry_value=escaped_entry)
+        cmd += REMOVE_DICTIONARY_ENTRY_COMMAND_STR.format(
+            dictionary_name=dictionary_name, entry_value=escaped_entry
+        )
         cmd += MODIFY_DICTIONARY_COMMIT_COMMAND_STR.format(commit_message=escaped_commit_message)
 
         return self._send_command(cmd)
