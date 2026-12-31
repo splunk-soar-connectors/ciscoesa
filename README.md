@@ -4,7 +4,7 @@ Publisher: Splunk <br>
 Connector Version: 3.0.3 <br>
 Product Vendor: Cisco <br>
 Product Name: Cisco ESA <br>
-Minimum Product Version: 5.4.0
+Minimum Product Version: 7.0.0
 
 This app supports investigation on the Cisco Email Security Appliance (ESA) device
 
