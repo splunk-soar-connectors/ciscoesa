@@ -592,7 +592,7 @@ class CiscoesaConnector(BaseConnector):
 
         self.save_progress(f"Using ESA Helper to list dictionary entries for: {dictionary_name}")
         # use helper to execute commands on ESA
-        success, output, exit_status = self._esa_helper.list_dictionary_items(
+        success, output, _exit_status = self._esa_helper.list_dictionary_items(
             dictionary_name, cluster_mode
         )
         if not success:
@@ -634,7 +634,7 @@ class CiscoesaConnector(BaseConnector):
 
         self.save_progress(f"Using ESA Helper to add dictionary entries for: {dictionary_name}")
         # use helper to execute commands on ESA
-        success, output, exit_status = self._esa_helper.add_dictionary_item(
+        success, output, _exit_status = self._esa_helper.add_dictionary_item(
             dictionary_name, entry_value, commit_message, cluster_mode
         )
         if not success or (
@@ -668,7 +668,7 @@ class CiscoesaConnector(BaseConnector):
 
         self.save_progress(f"Using ESA Helper to remove dictionary entries for: {dictionary_name}")
         # use helper to execute commands on ESA
-        success, output, exit_status = self._esa_helper.remove_dictionary_item(
+        success, output, _exit_status = self._esa_helper.remove_dictionary_item(
             dictionary_name, entry_value, commit_message, cluster_mode
         )
         if not success or (
