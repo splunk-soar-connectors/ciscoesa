@@ -1,4 +1,4 @@
-# File: ciscoesa_helper.py
+# This source file is ciscoesa_helper.py.
 #
 # Copyright (c) 2017-2026 Splunk Inc.
 #

@@ -1,4 +1,4 @@
-# File: ciscoesa_connector.py
+# This source file is ciscoesa_connector.py.
 #
 # Copyright (c) 2017-2026 Splunk Inc.
 #
@@ -479,7 +479,7 @@ class CiscoesaConnector(BaseConnector):
 
         # if starts_with parameter is not set, then IP and email must be validated
         # Search value should be validated to be either an IP address or an email, if report title is
-        # "Incoming Mail: IP Addresses", "Outgoing Senders: IP Addresses" or "Internal Users"
+        # The applicable report titles are Incoming Mail: IP Addresses, Outgoing Senders: IP Addresses and Internal Users.
         if not starts_with and (filter_by and filter_value):
             if (
                 report_title
